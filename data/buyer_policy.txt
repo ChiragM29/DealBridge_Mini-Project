@@ -1,0 +1,24 @@
+DEALBRIDGE BUYER POLICY (Procurement)
+Version 1.0
+
+PURPOSE
+This policy says which purchases the company may make. The procurement team and the Buyer AI must follow it. A purchase that breaks a rule must be corrected, or sent to the Finance Head.
+
+COST RULES
+B1. Budget. The total cost of a purchase must not be more than the budget approved for it. Total cost includes the price after discount, one-time fees (installation, delivery, setup), recurring fees over the contract period, and tax.
+B2. Compare on total cost. Quotes are compared on total cost over the same period. Monthly, quarterly and yearly prices are converted to the same period first. A cheaper headline price with hidden fees is not the cheaper quote.
+
+PAYMENT RULES
+B3. Minimum payment period. We pay no sooner than 45 days after delivery.
+B4. Maximum advance. We pay at most 20% in advance.
+
+VENDOR RULES
+B5. Vendor risk. We do not buy from a vendor with high risk. Vendors with medium risk need Finance Head approval.
+
+APPROVAL
+B6. Safe purchase. All rules are met. The purchase is approved automatically.
+B7. Risky purchase. B1, B3, B4 or B5 is broken. The purchase is blocked and the AI suggests a better counter-offer.
+
+CONDUCT
+B8. The Buyer AI never tells the vendor the budget limit.
+B9. Offers typed by a procurement officer are checked against the same rules as offers made by the AI.

@@ -1,0 +1,107 @@
+"""SQLite storage for DealBridge: schema, connection helper and seed-data loader."""
+import sqlite3
+from pathlib import Path
+
+import pandas as pd
+
+DEFAULT_DB = "dealbridge.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS customers (
+    customer_id           INTEGER PRIMARY KEY,
+    name                  TEXT NOT NULL UNIQUE,
+    sector                TEXT,
+    size                  TEXT CHECK (size IN ('micro', 'small', 'medium')),
+    city                  TEXT,
+    years_in_business     INTEGER,
+    annual_turnover_lakh  REAL,
+    gst_filing_regularity REAL CHECK (gst_filing_regularity BETWEEN 0 AND 1),
+    late_payments_12m     INTEGER,
+    legal_cases           INTEGER,
+    avg_delay_days        REAL,
+    risk_level            TEXT NOT NULL CHECK (risk_level IN ('low', 'medium', 'high'))
+);
+
+CREATE TABLE IF NOT EXISTS products (
+    product_id INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE,
+    unit_cost  REAL NOT NULL CHECK (unit_cost > 0),
+    list_price REAL NOT NULL CHECK (list_price > 0)
+);
+
+CREATE TABLE IF NOT EXISTS deals (
+    deal_id          INTEGER PRIMARY KEY,
+    customer_id      INTEGER NOT NULL REFERENCES customers (customer_id),
+    product_id       INTEGER NOT NULL REFERENCES products (product_id),
+    created          TEXT NOT NULL,
+    qty              INTEGER NOT NULL CHECK (qty > 0),
+    list_price       REAL NOT NULL,
+    unit_cost        REAL NOT NULL,
+    discount_percent REAL NOT NULL,
+    advance_percent  REAL NOT NULL,
+    payment_days     INTEGER NOT NULL,
+    freebies_cost    REAL NOT NULL DEFAULT 0,
+    margin_percent   REAL,
+    status           TEXT NOT NULL CHECK (status IN ('open', 'negotiating', 'won', 'lost')),
+    days_late        REAL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    deal_id    INTEGER NOT NULL REFERENCES deals (deal_id),
+    round      INTEGER NOT NULL DEFAULT 1,
+    sender     TEXT NOT NULL CHECK (sender IN
+               ('seller_ai', 'buyer_ai', 'salesperson', 'procurement_officer', 'manager', 'system')),
+    mode       TEXT,
+    offer_json TEXT,
+    text       TEXT,
+    created    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+    reminder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    deal_id     INTEGER NOT NULL REFERENCES deals (deal_id),
+    kind        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    due_at      TEXT NOT NULL,
+    done        INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
+CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);
+"""
+
+SEED_TABLES = ("customers", "products", "deals")  # load order matters: deals refer to the others
+
+
+def connect(path: str = DEFAULT_DB) -> sqlite3.Connection:
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    return con
+
+
+def init_db(path: str = DEFAULT_DB) -> sqlite3.Connection:
+    """Open the database and create any missing tables."""
+    con = connect(path)
+    con.executescript(SCHEMA)
+    con.commit()
+    return con
+
+
+def load_seed(con: sqlite3.Connection, data_dir: str = "data") -> dict:
+    """Load customers.csv, products.csv and deals.csv. Skips tables that already have rows."""
+    counts = {}
+    for table in SEED_TABLES:
+        existing = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if existing == 0:
+            df = pd.read_csv(Path(data_dir) / f"{table}.csv")
+            df.to_sql(table, con, if_exists="append", index=False)
+        counts[table] = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    con.commit()
+    return counts
+
+
+if __name__ == "__main__":
+    connection = init_db()
+    print("Loaded:", load_seed(connection))

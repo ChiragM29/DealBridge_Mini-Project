@@ -1,0 +1,51 @@
+customer_id,name,sector,size,city,years_in_business,annual_turnover_lakh,gst_filing_regularity,late_payments_12m,legal_cases,avg_delay_days,risk_level
+1,Vijaya Distributors,IT services,small,Belagavi,25,258.7,0.68,1,2,34.3,high
+2,Karnataka Agencies,Retail,small,Kalaburagi,6,98.9,0.79,0,0,13.1,low
+3,Nandi Enterprises,Education,medium,Hubballi,25,304.8,0.73,1,1,16.6,medium
+4,Tunga Solutions,Manufacturing,small,Bengaluru,1,285.7,0.78,2,0,22.1,medium
+5,Vijaya Traders,Healthcare,micro,Bengaluru,24,83.2,0.79,1,0,11.3,low
+6,Bharat Systems,Education,medium,Kalaburagi,24,680.3,0.92,0,0,0.0,low
+7,Deccan Industries,Healthcare,small,Bengaluru,24,69.1,0.79,1,1,17.5,low
+8,Ganga Systems,Healthcare,small,Davanagere,20,132.5,0.74,1,1,16.0,low
+9,Sai Enterprises,Education,micro,Mangaluru,15,26.8,0.77,7,1,45.4,high
+10,Lakshmi Solutions,IT services,small,Kalaburagi,22,139.0,0.48,4,0,19.6,medium
+11,Tunga Systems,Education,micro,Bengaluru,9,19.2,0.67,2,2,35.0,high
+12,Ganga Tech,IT services,medium,Shivamogga,24,1008.7,0.77,2,0,9.7,low
+13,Deccan Solutions,IT services,small,Davanagere,17,185.0,0.55,2,1,26.9,medium
+14,Bharat Industries,Education,medium,Mangaluru,14,440.0,0.91,0,1,14.1,low
+15,Deccan Tech,Healthcare,small,Mysuru,16,198.4,0.87,1,0,10.8,low
+16,Shree Industries,Manufacturing,micro,Shivamogga,18,68.2,0.86,3,0,15.5,low
+17,Surya Infotech,IT services,small,Hubballi,2,160.7,0.91,2,0,20.6,medium
+18,Mysore Industries,Healthcare,micro,Mangaluru,5,26.2,0.82,3,1,28.2,medium
+19,Mysore Distributors,IT services,medium,Mangaluru,8,755.8,0.7,2,1,25.4,medium
+20,Sri Stores,Manufacturing,small,Mysuru,4,191.9,0.71,1,0,18.9,low
+21,Karnataka Distributors,Healthcare,small,Mangaluru,14,75.1,0.74,1,0,14.2,low
+22,Nandi Traders,Education,micro,Mysuru,21,32.0,0.84,1,1,19.4,medium
+23,Tunga Tech,Retail,medium,Bengaluru,20,684.3,0.78,1,0,14.2,low
+24,Surya Systems,Retail,medium,Hubballi,15,1675.3,0.83,6,0,29.0,medium
+25,Surya Agencies,Education,small,Bengaluru,26,139.9,0.75,1,0,12.5,low
+26,Vijaya Industries,Manufacturing,micro,Mangaluru,17,58.5,0.34,4,1,35.7,high
+27,Tunga Industries,Retail,small,Kalaburagi,3,96.5,0.53,6,0,40.8,high
+28,Namma Infotech,Education,micro,Mysuru,23,37.9,0.63,1,0,15.5,low
+29,Namma Traders,Healthcare,micro,Bengaluru,18,34.1,0.92,1,0,6.0,low
+30,Sai Solutions,Manufacturing,small,Bengaluru,20,106.0,0.89,2,0,6.9,low
+31,Tunga Traders,IT services,small,Belagavi,17,161.0,0.5,4,0,28.2,high
+32,Lakshmi Systems,Healthcare,medium,Hubballi,17,1299.3,0.68,1,0,12.1,low
+33,Karnataka Stores,Education,micro,Mangaluru,3,26.4,0.97,1,0,14.4,low
+34,Nandi Systems,IT services,micro,Bengaluru,17,15.2,0.8,2,0,15.7,low
+35,Namma Solutions,Education,small,Hubballi,24,148.9,0.8,3,0,13.1,low
+36,Bharat Traders,Retail,micro,Mangaluru,10,20.9,0.82,3,0,25.6,medium
+37,Sri Solutions,Retail,micro,Mangaluru,19,26.2,0.8,2,0,17.2,low
+38,Nandi Solutions,IT services,small,Belagavi,1,145.2,0.69,2,0,26.3,medium
+39,Lakshmi Tech,IT services,micro,Kalaburagi,11,15.2,0.39,4,0,32.5,high
+40,Lakshmi Industries,Healthcare,small,Mangaluru,14,78.6,0.88,0,0,10.9,low
+41,Sai Distributors,Retail,small,Kalaburagi,30,181.9,0.86,2,0,11.2,low
+42,Surya Stores,Manufacturing,medium,Belagavi,7,649.1,0.69,4,0,23.7,medium
+43,Vijaya Agencies,Retail,small,Hubballi,9,53.8,0.94,2,0,13.7,low
+44,Sai Tech,Retail,micro,Mysuru,13,41.1,0.23,2,1,42.0,high
+45,Vijaya Infotech,Manufacturing,medium,Hubballi,30,892.1,0.23,3,1,31.5,high
+46,Sai Infotech,Education,medium,Belagavi,26,601.3,0.44,2,1,30.5,high
+47,Ganga Stores,Retail,micro,Mysuru,2,17.7,0.64,0,1,21.3,medium
+48,Shree Agencies,IT services,micro,Shivamogga,8,41.9,0.76,0,1,27.1,medium
+49,Kaveri Infotech,Education,small,Mangaluru,25,172.5,0.69,2,0,18.5,low
+50,Shree Traders,Manufacturing,micro,Kalaburagi,2,77.8,0.74,1,0,20.1,medium

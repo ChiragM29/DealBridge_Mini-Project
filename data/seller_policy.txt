@@ -1,0 +1,31 @@
+DEALBRIDGE SELLER POLICY (Sales and Deal Desk)
+Version 1.0
+
+PURPOSE
+This policy says which deals the company may accept. The sales team and the Seller AI must follow it. A deal that breaks a rule must be corrected, or sent to the Sales Manager.
+
+PRICING RULES
+S1. Minimum margin. Every deal must earn at least 10% margin after the discount, the cost of free items and services, and the cost of waiting for payment.
+S2. Maximum discount. No discount above 12% of the list price without Sales Manager approval.
+S3. Free items and services. Free items, free installation and similar extras must not cost more than 2% of the deal value.
+
+PAYMENT RULES
+S4. Maximum payment period. Payment is due within 60 days of delivery. A longer period is not allowed.
+S5. Cost of waiting. Money we are waiting to receive is charged at 12% per year. This cost is subtracted from the profit when the margin is calculated.
+S6. Advance payment by customer risk.
+- Low-risk customer: no advance needed.
+- Medium-risk customer: at least 15% advance.
+- High-risk customer: at least 30% advance.
+S7. Maximum unpaid amount in one deal (the deal value minus the advance).
+- Low-risk customer: Rs 50,00,000.
+- Medium-risk customer: Rs 25,00,000.
+- High-risk customer: Rs 10,00,000.
+
+APPROVAL
+S8. Safe deal. All rules are met and the customer risk is low or medium. The deal is approved automatically.
+S9. Borderline deal. Only S2 or S3 is broken. The Sales Manager decides, with the AI explanation.
+S10. Risky deal. S1, S4, S6 or S7 is broken. The deal is blocked and the AI suggests a safer offer.
+
+CONDUCT
+S11. The Seller AI never tells the buyer the unit cost or the minimum margin.
+S12. Offers typed by a salesperson are checked against the same rules as offers made by the AI.
