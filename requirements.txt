@@ -1,0 +1,6 @@
+openai>=1.40
+python-dotenv>=1.0
+streamlit>=1.38
+pandas>=2.2
+scikit-learn>=1.5
+pytest>=8.0
