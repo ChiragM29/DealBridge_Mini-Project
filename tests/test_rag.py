@@ -1,0 +1,68 @@
+import pytest
+
+from rag import HashingEmbedder, PolicyIndex, parse_policy
+from retrieval_questions import BUYER_QUESTIONS, SELLER_QUESTIONS, hit_rates
+
+
+@pytest.fixture(scope="module")
+def seller():
+    return PolicyIndex("seller", embedder=HashingEmbedder())
+
+
+@pytest.fixture(scope="module")
+def buyer():
+    return PolicyIndex("buyer", embedder=HashingEmbedder())
+
+
+def test_parser_finds_every_rule_and_guidance_note(seller, buyer):
+    s_ids = {c.rule_id for c in seller.chunks}
+    b_ids = {c.rule_id for c in buyer.chunks}
+    assert s_ids == {f"S{i}" for i in range(1, 13)} | {f"SG{i}" for i in range(1, 10)}
+    assert b_ids == {f"B{i}" for i in range(1, 10)} | {f"BG{i}" for i in range(1, 9)}
+
+
+def test_kinds_and_sections_are_recorded(seller):
+    assert seller.get("S2").kind == "rule" and seller.get("SG1").kind == "guidance"
+    assert seller.get("S2").section == "Pricing Rules"
+    assert seller.get("S6").section == "Payment Rules"
+
+
+def test_headings_and_introductions_are_not_indexed():
+    text = "TITLE LINE\n\nPURPOSE\n\nSome introduction.\n\nS1. First rule.\nWhy: reason.\n\nSG1. A note."
+    chunks = parse_policy(text, "seller")
+    assert [c.rule_id for c in chunks] == ["S1", "SG1"]
+    assert "Why: reason." in chunks[0].text
+
+
+def test_each_side_only_sees_its_own_policy(seller, buyer):
+    for question, _ in BUYER_QUESTIONS + SELLER_QUESTIONS:
+        assert all(c.rule_id.startswith("S") for c in seller.search(question, k=5))
+        assert all(c.rule_id.startswith("B") for c in buyer.search(question, k=5))
+
+
+def test_search_returns_requested_number_sorted_by_closeness(seller):
+    found = seller.search("maximum discount", k=4)
+    assert len(found) == 4
+    assert [c.distance for c in found] == sorted(c.distance for c in found)
+
+
+def test_exact_topic_comes_first(seller):
+    assert seller.search("maximum discount allowed", k=1)[0].rule_id == "S2"
+
+
+def test_two_indexes_in_one_process_do_not_disturb_each_other(seller):
+    other = PolicyIndex("seller", embedder=HashingEmbedder())
+    for index in (seller, other):
+        assert index._collection.count() == len(index.chunks)
+        assert len(index.search("discount", k=50)) == len(index.chunks)
+
+
+def test_offline_embedder_finds_the_right_rule_most_of_the_time(seller, buyer):
+    s_rates, _ = hit_rates(seller, SELLER_QUESTIONS)
+    b_rates, _ = hit_rates(buyer, BUYER_QUESTIONS)
+    assert s_rates[3] >= 0.8 and b_rates[3] >= 0.8
+
+
+def test_unknown_side_is_rejected():
+    with pytest.raises(ValueError):
+        PolicyIndex("manager", embedder=HashingEmbedder())

@@ -4,7 +4,8 @@ The numbers here mirror data/seller_policy.txt and data/buyer_policy.txt. The LL
 read the text; this file decides. Nothing the AI (or a person) proposes passes unless
 check_seller_offer / check_buyer_offer returns an empty list.
 """
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 
 import tools
 from tools import Offer
@@ -129,3 +130,71 @@ def check_buyer_offer(
         found.append(Violation("vendor_risk", f"Vendor risk is {vendor_risk}; we do not buy from such vendors (B5)."))
 
     return found
+
+
+# ------------------------------------------------------------------- repair
+# When an offer breaks a rule, these functions move it to the closest allowed offer.
+# They are used as a hint for the agents and as the safe fallback when the LLM keeps failing.
+
+def repair_seller_offer(
+    offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy = SellerPolicy()
+) -> Offer | None:
+    """Closest offer that passes every seller rule, or None if no such offer exists."""
+    _check_risk(customer_risk)
+    o = offer
+    for _ in range(400):
+        problems = {v.rule for v in check_seller_offer(o, unit_cost, customer_risk, policy)}
+        if not problems:
+            return o
+        if "max_discount" in problems:
+            o = replace(o, discount_percent=policy.max_discount_percent)
+        elif "max_payment_days" in problems:
+            o = replace(o, payment_days=policy.max_payment_days)
+        elif "required_advance" in problems:
+            o = replace(o, advance_percent=policy.required_advance_percent[customer_risk])
+        elif "max_freebies" in problems:
+            o = replace(o, freebies_cost=float(math.floor(tools.revenue(o) * policy.max_freebies_percent / 100)))
+        elif "credit_exposure" in problems:
+            limit = policy.max_credit_exposure[customer_risk]
+            needed = math.ceil(100 * (1 - limit / tools.revenue(o)))
+            o = replace(o, advance_percent=min(100.0, max(o.advance_percent, float(needed))))
+        elif "min_margin" in problems:
+            if o.discount_percent > 0:
+                o = replace(o, discount_percent=max(0.0, o.discount_percent - 0.5))
+            elif o.freebies_cost > 0:
+                o = replace(o, freebies_cost=0.0)
+            elif o.payment_days > 0:
+                o = replace(o, payment_days=max(0, o.payment_days - 5))
+            elif o.advance_percent < 100:
+                o = replace(o, advance_percent=min(100.0, o.advance_percent + 5))
+            else:
+                return None
+    return None
+
+
+def repair_buyer_offer(
+    offer: Offer,
+    budget: float,
+    vendor_risk: str,
+    one_time_fees: float = 0.0,
+    policy: BuyerPolicy = BuyerPolicy(),
+    max_discount_ask: float = 40.0,
+) -> Offer | None:
+    """Closest offer that passes every buyer rule, or None (blocked vendor, or budget out of reach)."""
+    _check_risk(vendor_risk)
+    if vendor_risk in policy.blocked_vendor_risk:
+        return None
+    o = replace(
+        offer,
+        payment_days=max(offer.payment_days, policy.min_payment_days),
+        advance_percent=min(offer.advance_percent, policy.max_advance_percent),
+    )
+    if tools.revenue(o) + one_time_fees > budget:
+        room = budget - one_time_fees
+        if room <= 0:
+            return None
+        ask = math.ceil(2 * 100 * (1 - room / (o.qty * o.list_price))) / 2
+        if ask > max_discount_ask or ask >= 100:
+            return None
+        o = replace(o, discount_percent=max(o.discount_percent, ask))
+    return o if not check_buyer_offer(o, budget, vendor_risk, one_time_fees, policy) else None

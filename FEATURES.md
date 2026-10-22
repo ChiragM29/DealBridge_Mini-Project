@@ -13,11 +13,11 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
-| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | Not started |
-| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | Not started |
+| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: built and tested offline; runs with the real LLM wait for the API key in `.env` |
+| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | In progress: built and tested offline; runs with the real LLM wait for the API key in `.env` |
 | C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Not started |
-| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (done in Step 1). Counter-offer suggestions: tested in week 3 | 1 and 3 | In progress |
-| C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | On 20 test questions the agent cites the correct rule id | 2 | In progress (policy text written, retrieval not built) |
+| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (Step 1). Repair functions that find the closest allowed offer: built in Step 2 and tested (33 tests); shown to users in week 3 | 1 and 3 | In progress |
+| C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | On 20 test questions the agent cites the correct rule id | 2 | In progress: handbooks, hybrid search and tests done (right rule in top 3 for 87% of seller and 92% of buyer test questions); agent citation test waits for the real LLM |
 | C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Not started |
 | C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Not started |
 | C8 | What-if slider | `app.py` | Moving the slider changes the margin to the value `tools.py` gives | 4 | Not started |

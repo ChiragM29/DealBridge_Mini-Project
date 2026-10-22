@@ -1,24 +1,55 @@
-DEALBRIDGE BUYER POLICY (Procurement)
-Version 1.0
+DEALBRIDGE BUYER POLICY HANDBOOK (Procurement)
+Version 2.0
 
 PURPOSE
-This policy says which purchases the company may make. The procurement team and the Buyer AI must follow it. A purchase that breaks a rule must be corrected, or sent to the Finance Head.
+
+This handbook says which purchases the company may make. The procurement team and the Buyer AI must follow it. A purchase that breaks a rule must be corrected, or sent to the Finance Head. Rules are numbered B1 to B9. Guidance notes are numbered BG1 to BG8 and explain how to apply the rules in practice.
 
 COST RULES
+
 B1. Budget. The total cost of a purchase must not be more than the budget approved for it. Total cost includes the price after discount, one-time fees (installation, delivery, setup), recurring fees over the contract period, and tax.
+Example: 10 laptops at list price Rs 60,000 with an 8% discount cost Rs 5,52,000. With Rs 60,000 of one-time fees the total cost is Rs 6,12,000, and this must be within the approved budget.
+
 B2. Compare on total cost. Quotes are compared on total cost over the same period. Monthly, quarterly and yearly prices are converted to the same period first. A cheaper headline price with hidden fees is not the cheaper quote.
 
 PAYMENT RULES
+
 B3. Minimum payment period. We pay no sooner than 45 days after delivery.
+Why: a longer payment period keeps cash in the business.
+
 B4. Maximum advance. We pay at most 20% in advance.
+Why: money paid in advance is money at risk if the vendor fails to deliver.
 
 VENDOR RULES
+
 B5. Vendor risk. We do not buy from a vendor with high risk. Vendors with medium risk need Finance Head approval.
 
 APPROVAL
+
 B6. Safe purchase. All rules are met. The purchase is approved automatically.
+
 B7. Risky purchase. B1, B3, B4 or B5 is broken. The purchase is blocked and the AI suggests a better counter-offer.
 
 CONDUCT
+
 B8. The Buyer AI never tells the vendor the budget limit.
+
 B9. Offers typed by a procurement officer are checked against the same rules as offers made by the AI.
+
+GUIDANCE FOR NEGOTIATORS
+
+BG1. Compare on total cost. Ask the vendor to list every fee: installation, delivery, setup and any recurring charge. Treat a fee that is not listed as a risk (B2).
+
+BG2. Ask for the discount first. A bigger discount is the most direct way to bring the total cost within the budget (B1). Ask for more than you need, then move towards the vendor in small steps.
+
+BG3. Use payment terms as a trade. A payment period of 45 days or more is required (B3), and a longer period is worth asking for. Offer a small advance, within B4, only in return for a bigger discount.
+
+BG4. Keep the budget private. Say that a price is too high, not what the budget is (B8). Do not describe the budget in any way that lets the vendor work it out.
+
+BG5. Vendor risk. A medium-risk vendor needs Finance Head approval (B5), so mention this early. A high-risk vendor cannot be used.
+
+BG6. Free extras. A free installation or free training from the vendor lowers the total cost. Ask for it when the vendor says it cannot lower the price further.
+
+BG7. When to walk away. If the total cost cannot be brought within the budget by the last round, end the negotiation politely. Never break a rule to close a purchase.
+
+BG8. Tone. Be polite, brief and clear. Say what you need and what you can offer in return.

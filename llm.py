@@ -6,7 +6,7 @@ import json
 import os
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import BadRequestError, OpenAI
 
 load_dotenv()
 
@@ -40,11 +40,12 @@ def _settings():
     return cfg["base_url"], key, model
 
 
-def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: float = 0.2) -> str:
-    """Send one prompt and return the reply text."""
+def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: float = 0.2,
+        json_mode: bool = False) -> str:
+    """Send one prompt and return the reply text. The client retries rate-limit errors itself."""
     base_url, key, model = _settings()
-    client = OpenAI(base_url=base_url, api_key=key)
-    reply = client.chat.completions.create(
+    client = OpenAI(base_url=base_url, api_key=key, max_retries=6, timeout=60)
+    kwargs = dict(
         model=model,
         temperature=temperature,
         messages=[
@@ -52,20 +53,35 @@ def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: 
             {"role": "user", "content": prompt},
         ],
     )
-    return reply.choices[0].message.content.strip()
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    try:
+        reply = client.chat.completions.create(**kwargs)
+    except BadRequestError:
+        if not json_mode:
+            raise
+        kwargs.pop("response_format")  # this model does not support JSON mode; ask in plain text
+        reply = client.chat.completions.create(**kwargs)
+    return (reply.choices[0].message.content or "").strip()
 
 
-def ask_json(prompt: str, system: str = "You are a helpful assistant.") -> dict:
+def parse_json_object(text: str) -> dict:
+    """Pull the first JSON object out of a reply, even if the model wrapped it in a code fence or added text."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise ValueError(f"No JSON object in reply: {text[:120]!r}")
+    return json.loads(text[start : end + 1])
+
+
+def ask_json(prompt: str, system: str = "You are a helpful assistant.", temperature: float = 0.0) -> dict:
     """Ask for a JSON object and return it as a Python dict.
 
-    This is the pattern the seller and buyer agents will use for their offers.
+    This is the pattern the seller and buyer agents use for their offers.
     """
     text = ask(
         prompt + "\n\nReply with a single valid JSON object and nothing else.",
         system=system,
-        temperature=0,
+        temperature=temperature,
+        json_mode=True,
     )
-    text = text.strip()
-    if text.startswith("```"):  # some models wrap JSON in a code fence
-        text = text.strip("`").removeprefix("json").strip()
-    return json.loads(text)
+    return parse_json_object(text)

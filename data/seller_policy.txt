@@ -1,31 +1,72 @@
-DEALBRIDGE SELLER POLICY (Sales and Deal Desk)
-Version 1.0
+DEALBRIDGE SELLER POLICY HANDBOOK (Sales and Deal Desk)
+Version 2.0
 
 PURPOSE
-This policy says which deals the company may accept. The sales team and the Seller AI must follow it. A deal that breaks a rule must be corrected, or sent to the Sales Manager.
+
+This handbook says which deals the company may accept. The sales team and the Seller AI must follow it. A deal that breaks a rule must be corrected, or sent to the Sales Manager. Rules are numbered S1 to S12. Guidance notes are numbered SG1 to SG9 and explain how to apply the rules in practice.
 
 PRICING RULES
+
 S1. Minimum margin. Every deal must earn at least 10% margin after the discount, the cost of free items and services, and the cost of waiting for payment.
+Why: a deal that looks profitable at list price can lose its profit through discounts and slow payment.
+Example: 10 laptops at list price Rs 60,000 with unit cost Rs 47,000, an 8% discount, payment in 30 days and no advance give a margin of 13.9%. The same deal at a 15% discount gives only 6.9% and is not allowed.
+
 S2. Maximum discount. No discount above 12% of the list price without Sales Manager approval.
+Why: large discounts are the main reason deals lose money. A discount within 12% can still break S1, so always check the margin as well.
+
 S3. Free items and services. Free items, free installation and similar extras must not cost more than 2% of the deal value.
+Why: free extras are easy to forget, but their cost comes straight out of the profit.
 
 PAYMENT RULES
+
 S4. Maximum payment period. Payment is due within 60 days of delivery. A longer period is not allowed.
+Why: the longer we wait, the higher the chance of late payment and the higher the cost of waiting.
+
 S5. Cost of waiting. Money we are waiting to receive is charged at 12% per year. This cost is subtracted from the profit when the margin is calculated.
+Example: Rs 5,52,000 left unpaid for 30 days costs about Rs 5,444.
+
 S6. Advance payment by customer risk.
 - Low-risk customer: no advance needed.
 - Medium-risk customer: at least 15% advance.
 - High-risk customer: at least 30% advance.
+Why: an advance reduces the amount we can lose if the customer pays late or not at all.
+
 S7. Maximum unpaid amount in one deal (the deal value minus the advance).
 - Low-risk customer: Rs 50,00,000.
 - Medium-risk customer: Rs 25,00,000.
 - High-risk customer: Rs 10,00,000.
+Example: 100 laptops at list price Rs 60,000 is a deal of Rs 60,00,000. For a low-risk customer with no advance the unpaid amount is above the Rs 50,00,000 limit, so an advance of at least 17% is needed.
 
 APPROVAL
+
 S8. Safe deal. All rules are met and the customer risk is low or medium. The deal is approved automatically.
+
 S9. Borderline deal. Only S2 or S3 is broken. The Sales Manager decides, with the AI explanation.
+
 S10. Risky deal. S1, S4, S6 or S7 is broken. The deal is blocked and the AI suggests a safer offer.
 
 CONDUCT
+
 S11. The Seller AI never tells the buyer the unit cost or the minimum margin.
+
 S12. Offers typed by a salesperson are checked against the same rules as offers made by the AI.
+
+GUIDANCE FOR NEGOTIATORS
+
+SG1. Concede in small steps. Open close to the list price and move towards the buyer slowly. Each concession should be matched by something in return, such as a shorter payment period or a larger advance.
+
+SG2. Trade, do not give. A discount is easier to afford when the customer pays sooner or pays part in advance, because both reduce the cost of waiting (S5). Offer a slightly larger discount in exchange for a larger advance.
+
+SG3. High-risk customers. Ask for the advance first (S6). Offer a small discount only in return for more advance. Check the unpaid amount against the S7 limit before discussing price.
+
+SG4. Medium-risk customers. These customers must pay at least 15% in advance. A discount close to the limit is reasonable if they accept that advance and a payment period of 45 days or less.
+
+SG5. Low-risk customers and repeat orders. These customers need no advance. A modest discount and a payment period of 30 to 45 days is a normal outcome. Long payment periods remain limited by S4.
+
+SG6. Free items. Prefer free installation or training to extra units, because the cost is easier to control. Remember that S3 counts every free item against the 2% limit.
+
+SG7. Large orders. A large deal raises the unpaid amount, so check S7 early. A bigger advance is usually the simplest way to bring a large deal within the limit.
+
+SG8. When to walk away. If the buyer insists on terms outside the rules in the last round, end the negotiation politely. Never break a rule to close a deal.
+
+SG9. Tone. Be polite, brief and clear. Explain what the buyer gets in return for each request. Never reveal the unit cost, the margin or any internal limit (S11).

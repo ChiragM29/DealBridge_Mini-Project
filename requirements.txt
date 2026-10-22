@@ -4,3 +4,4 @@ streamlit>=1.38
 pandas>=2.2
 scikit-learn>=1.5
 pytest>=8.0
+chromadb>=1.0
