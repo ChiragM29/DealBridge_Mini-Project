@@ -1,8 +1,11 @@
 # DealBridge feature checklist
 
-Every feature promised in the synopsis (project type: Hackathon-Oriented), with the evidence that will prove it works and the week it is due.
-Status values: **Not started**, **In progress**, **Done**. Update this file whenever a feature changes status,
-and show it to the guide at each two-week review.
+This file is the contract between the report and the project. Every feature, tool and number the synopsis
+promises appears here with the evidence that will prove it. Project type: **Hackathon-Oriented**.
+Status values: **Not started**, **In progress**, **Done**.
+
+**Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
+same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -12,11 +15,11 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 |---|---|---|---|---|---|
 | C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | Not started |
 | C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | Not started |
-| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Not started |
+| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Not started |
 | C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (done in Step 1). Counter-offer suggestions: tested in week 3 | 1 and 3 | In progress |
 | C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | On 20 test questions the agent cites the correct rule id | 2 | In progress (policy text written, retrieval not built) |
-| C6 | Approval flow and "Explain this deal" | `negotiate.py` | Safe deal auto-approved, borderline sent to manager, risky blocked (one test each) | 3 | Not started |
-| C7 | Green / Yellow / Red deal health score | `scoring.py` | Colour matches policy rules S8 to S10 on a set of test deals | 3 | Not started |
+| C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Not started |
+| C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Not started |
 | C8 | What-if slider | `app.py` | Moving the slider changes the margin to the value `tools.py` gives | 4 | Not started |
 | C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | Not started |
 | C10 | Dashboard | `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Not started |
@@ -32,7 +35,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | A4 | Quotation and deal-summary PDF | `pdfs.py` | PDF terms and numbers match the deal record | 12 | Not started |
 | A5 | Fairness meter | `scoring.py` | Value computed from both sides' distance to their ideal; unit-tested | 12 | Not started |
 | A6 | Kannada and Hindi explanations | `explain.py` | A fluent reader checks 10 explanations in each language | 12 | Not started |
-| A7 | Role-based login | `auth.py` | Each of the four roles can open only its allowed pages (tests) | 4 | Not started |
+| A7 | Role-based login (salesperson, sales manager, procurement officer, finance head) | `auth.py` | Each of the four roles can open only its allowed pages (tests) | 4 | Not started |
 
 ## Advanced AI and ML features (B)
 
@@ -40,24 +43,64 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 |---|---|---|---|---|---|
 | B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Not started |
 | B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Not started |
-| B3 | Cash-flow forecast (30, 60, 90 days) | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
-| B4 | Multi-vendor negotiation | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
+| B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
+| B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
 | B5 | Contract clause checker | `contracts.py` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Not started |
-| B6 | OCR for scanned quotes | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Not started |
+| B6 | OCR for scanned quotes (PaddleOCR) | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Not started |
 | B7 | Unusual deal detection (Isolation Forest) | `ml/anomaly.py` | Planted strange deals are flagged; false-alarm rate reported | 7 | Not started |
-| B8 | Negotiation memory | `memory.py` | Past negotiations with the same customer are retrieved and shown to the agent | 10 | Not started |
+| B8 | Negotiation memory | `memory.py` | Simulated past negotiations are generated in week 9; those of the same customer are retrieved and shown to the agent | 10 | Not started |
 | B9 | Security test suite | `security_tests.py` | 30 or more prompt-injection attacks run; block rate reported | 13 | Not started |
 
-## Evaluation experiments
+## Agents named in the slides
 
-| ID | What we check | Experiment | Compared with | Week |
+| Agent | Built from |
+|---|---|
+| Seller, Buyer | C1, C2 |
+| Risk | B1 credit model plus the customer card (A3) |
+| Contract | B5 |
+| Explain | C6 explanations, translated for A6 |
+
+## What the report says will be measured
+
+The synopsis conclusion lists these measurements. Each has a row here.
+
+| ID | Measurement | Experiment | Compared with | Week |
 |---|---|---|---|---|
-| E1 | Do hard guardrails (rules enforced in code) reduce policy violations and loss-making deals? | 50 negotiations: LLM only vs LLM plus rule checker; count violations, measure margin | LLM that only reads the policy | 14 |
-| E2 | Does pricing by expected profit earn more than a fixed or LLM-chosen discount? | Simulated deals: average profit per method | Fixed 8% discount; LLM-chosen discount | 14 |
-| E3 | Does an explainable ML model predict credit default better than a simple model? | Train and test on the public German Credit dataset: AUC and F1 | Logistic regression | 5 |
-| E4 | How well do the agents resist prompt-injection attacks? | 30 or more attack messages, with and without the rule checker | Agent without the rule checker | 13 |
+| E1 | Rule violations (target zero) | Count violations over all negotiations; also run 50 negotiations with LLM only vs LLM plus rule checker | LLM that only reads the policy | 14 |
+| E2 | Expected-profit pricing | Simulated deals: average profit per method | Fixed 8% discount; LLM-chosen discount | 14 |
+| E3 | Credit-model AUC and F1 | Train and test on the public German Credit dataset | Logistic regression | 5 |
+| E4 | Prompt-injection resistance | 30 or more attack messages, with and without the rule checker | Agent without the rule checker | 13 |
+| E5 | Negotiation outcomes | 50 negotiations: deals closed and average margin | Fixed-rule negotiator | 14 |
+| E6 | Extraction accuracy | 15 digital and scanned quotes with hand-marked answers | Hand-marked values | 9 |
+| E7 | Forecast error (MAPE) | Hold-out weeks of simulated payment history | Naive forecast | 7 |
+| E8 | Calculation correctness and speed | Hand-checked tests (59 pass already) and seconds per deal check, timed | Hand calculation | 14 |
+
+## Tools the report names
+
+| Tool | Used for | Report mentions |
+|---|---|---|
+| LangGraph | Negotiation orchestrator (C3) | Abstract |
+| ChromaDB | Policy RAG, contract checker, negotiation memory (C5, B5, B8) | Abstract |
+| scikit-learn | Pricing model, anomaly detection, baselines (B2, B7) | Abstract |
+| XGBoost and SHAP | Credit-risk model (B1) | Abstract |
+| Prophet | Cash-flow forecast (B3) | Abstract and reference [12] |
+| PaddleOCR | Scanned quotes (B6) | Abstract and reference [14] |
+| SQLite | Database | Abstract |
+| Streamlit | Web interface (C8, C9, C10, A3, A7) | Abstract |
+| python-telegram-bot | Telegram bot (A1) | Abstract |
+| Groq or Gemini API, or a local Ollama model | Language model for agents and explanations | Abstract |
+
+If a tool cannot be installed or does not work well enough (for example PaddleOCR or Prophet on Windows),
+we switch to an alternative and update the report and slides the same day.
+
+## Numbers the report and slides promise
+
+3 negotiation modes · 4 user roles · 2 regional languages (Kannada, Hindi) · 30, 60 and 90-day forecasts ·
+3 trained ML models (B1, B2, B3) plus anomaly detection · up to 5 negotiation rounds · 3 vendors in B4 ·
+50 customers and 500 simulated past deals (done) · 50 test negotiations · 30 or more attacks · 15 test quotes ·
+10 sample contracts · 16-week plan.
 
 ## Data used
 
 - **Real data:** the German Credit dataset (E3, B1 benchmark).
-- **Simulated data:** customers, deals and payment history in `data/*.csv`, generated by `generate_data.py` with known hidden rules (B2, B3, B7 and the negotiation experiments). Real company deal data is confidential. Results on simulated data compare methods; they do not claim real-world accuracy.
+- **Simulated data:** customers, deals, payment history and past negotiations, generated by `generate_data.py` with known hidden rules (B2, B3, B7, B8 and the negotiation experiments). Real company deal data is confidential. Results on simulated data compare methods; they do not claim real-world accuracy.
