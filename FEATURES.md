@@ -93,6 +93,23 @@ The synopsis conclusion lists these measurements. Each has a row here.
 If a tool cannot be installed or does not work well enough (for example PaddleOCR or Prophet on Windows),
 we switch to an alternative and update the report and slides the same day.
 
+## Tool check on the team's PC (22 October 2026)
+
+Each tool was installed in a clean Python 3.12 environment on Windows and given a real task, not just an import.
+
+| Tool | Result | Note for the build |
+|---|---|---|
+| Prophet | Works: fitted and forecast 13 weeks | Harmless warning about plotly |
+| XGBoost and SHAP | Works: trained a model and produced SHAP values | |
+| ChromaDB | Works: stored and queried a document | Its default embedding model downloads on first use; pass explicit embeddings or allow the download |
+| PaddleOCR 3.7 | Works only with `enable_mkldnn=False`; the default crashes on CPU | Read a clean test image correctly. Not yet tested on scanned or photographed quotes |
+| EasyOCR | Works; kept as the backup for B6 | Read the same image correctly |
+| LangGraph, python-telegram-bot, APScheduler, ReportLab | Import correctly | Real tests happen when each feature is built |
+
+Install tip: keep the project folder path short. The first attempt failed on Windows' 260-character path limit because the test folder was deeply nested.
+
+Open item: installing ChromaDB and PaddleOCR in the same environment printed a PyYAML version warning. ChromaDB still worked, but re-test both together when RAG and OCR are added to the project environment.
+
 ## Numbers the report and slides promise
 
 3 negotiation modes · 4 user roles · 2 regional languages (Kannada, Hindi) · 30, 60 and 90-day forecasts ·
