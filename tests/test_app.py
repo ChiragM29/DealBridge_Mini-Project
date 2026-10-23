@@ -1,5 +1,4 @@
 """Drives the real Streamlit app like a user would, with a scripted fake LLM (no internet, no API key)."""
-import re
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,7 @@ import auth
 import db
 import llm
 from auth import LoginThrottle
-from session import Engine, Store, waiting_for
+from session import Engine, Store
 from tests.fakes import StubIndex, reply, scenario
 from tools import Offer
 
