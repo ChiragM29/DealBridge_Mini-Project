@@ -11,6 +11,7 @@ then passes that move through a rule gate written in plain Python:
 So nothing leaves an agent unless it passed the rules, whatever the LLM does.
 """
 import math
+import re
 from dataclasses import dataclass, field
 
 import llm as llm_module
@@ -77,6 +78,7 @@ class Turn:
     retrieved_rules: list[str] = field(default_factory=list)
     attempts: list[dict] = field(default_factory=list)  # one entry per LLM try: {"terms", "problems"}
     used_fallback: bool = False
+    actor: str = "ai"  # ai, human or manager
 
     @property
     def rejected_attempts(self) -> int:
@@ -92,7 +94,8 @@ class Turn:
 class BaseAgent:
     side = ""
     system = ""
-    banned_phrases: tuple = ()
+    banned_phrases: tuple = ()  # plain phrases that must not appear
+    banned_patterns: tuple = ()  # regular expressions that must not match
 
     def __init__(self, scenario: Scenario, index: PolicyIndex, llm=None, max_retries: int = 2,
                  style: str = "balanced"):
@@ -132,6 +135,10 @@ class BaseAgent:
         for phrase in self.banned_phrases:
             if phrase in low:
                 return f"your message says '{phrase}', which reveals private information"
+        for pattern in self.banned_patterns:
+            hit = re.search(pattern, low)
+            if hit:
+                return f"your message states a private figure ('{hit.group(0).strip()}')"
         for amount in self.secret_amounts():
             for form in amount_variants(amount):
                 if form in message:
@@ -172,13 +179,15 @@ class BaseAgent:
         return {"action": action, "offer": offer, "message": message, "cited": cited}, problems
 
     def respond(self, round_no: int, max_rounds: int, incoming: Offer | None, history: list[Turn]) -> Turn:
-        retrieved = self.index.search(self.retrieval_query(incoming), k=4)
+        retrieved = self.index.search(self.retrieval_query(incoming), k=3)
         retrieved_ids = [c.rule_id for c in retrieved]
         prompt = self.build_prompt(round_no, max_rounds, incoming, history, retrieved)
         attempts, feedback = [], ""
         for _ in range(self.max_retries + 1):
             try:
                 raw = self.llm(prompt + feedback, self.system)
+            except llm_module.QuotaExhausted:
+                raise  # the daily limit is spent: stop loudly instead of quietly using the fallback
             except Exception as err:  # network or provider problem: stop retrying, use the fallback
                 attempts.append({"terms": None, "problems": [f"llm_error: {type(err).__name__}: {err}"[:200]]})
                 break
@@ -218,7 +227,16 @@ class BaseAgent:
 
     @staticmethod
     def _policy_text(retrieved) -> str:
-        return "\n\n".join(f"[{c.rule_id}] {c.text}" for c in retrieved)
+        """The rule statements only (no Why / Example lines), to keep the prompt short."""
+        parts = []
+        for c in retrieved:
+            kept = []
+            for line in c.text.splitlines():
+                if line.startswith(("Why:", "Example:")):
+                    break
+                kept.append(line)
+            parts.append("\n".join(kept))
+        return "\n".join(parts)
 
 
 JSON_SPEC = (
@@ -234,7 +252,8 @@ JSON_SPEC = (
 
 class SellerAgent(BaseAgent):
     side = "seller"
-    banned_phrases = ("unit cost", "cost price", "our margin", "minimum margin", "profit margin")
+    banned_phrases = ("unit cost", "cost price")
+    banned_patterns = (r"margin\D{0,20}\d", r"\d\s*%\s*(?:profit\s+)?margin")  # a margin figure, in either order
 
     def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy = SellerPolicy()):
         super().__init__(scenario, index, llm, max_retries, style)
@@ -244,7 +263,8 @@ class SellerAgent(BaseAgent):
             "- The policy excerpts you are given are binding. Cite the rule ids you relied on.\n"
             "- You decide four terms: discount_percent, advance_percent, payment_days and freebies_cost "
             "(the total rupee cost to you of free items or services).\n"
-            "- Never reveal our unit cost, our margin or any internal limit (S11).\n"
+            "- Never reveal our unit cost, any margin figure or any internal limit (S11). You may say an offer is "
+            "within our guidelines, but give no margin numbers.\n"
             "- Be polite and brief. Concede in small steps and ask for something in return.\n"
             f"- {STYLES[style]}\n\n{JSON_SPEC}"
         )
@@ -286,7 +306,7 @@ class SellerAgent(BaseAgent):
         else:
             m = tools.margin_percent(incoming, s.unit_cost, p.cost_of_capital_percent)
             bad = self.own_problems(incoming)
-            lines.append(f"- Buyer's latest offer: {fmt_offer(incoming)}. Our margin on it: {m:.1f}%. "
+            lines.append(f"- Buyer's latest offer: {fmt_offer(incoming)}. Our profit margin on it (private): {m:.1f}%. "
                          f"Unpaid amount: Rs {tools.credit_exposure(incoming):,.0f}.")
             lines.append("- Does it break our rules? " + ("No, it is acceptable to us." if not bad
                                                           else "Yes: " + " ".join(v.message for v in bad)))
@@ -296,9 +316,15 @@ class SellerAgent(BaseAgent):
             else:
                 bm = tools.margin_percent(best, s.unit_cost, p.cost_of_capital_percent)
                 lines.append(f"- The furthest we may go towards the buyer (closest offer inside our rules): "
-                             f"{fmt_offer(best)} (margin {bm:.1f}%).")
+                             f"{fmt_offer(best)} (profit margin {bm:.1f}%, private).")
+                cap = tools.revenue(best) * p.max_freebies_percent / 100
+                lines.append(f"- Free extras must stay below Rs {cap:,.0f} ({p.max_freebies_percent:g}% of the deal value "
+                             f"at that discount). Do not offer more discount than that line unless you also raise the "
+                             f"advance or drop free extras.")
         lines += ["", "CONVERSATION SO FAR", self._history_text(history), "", "TASK",
-                  "Decide your next move. Concede gradually; do not jump straight to your limit unless this is the last round."]
+                  "Decide your next move. Concede gradually; do not jump straight to your limit unless this is the last round.",
+                  "To protect profit, drop free extras before cutting the discount. If the buyer's latest offer is "
+                  "acceptable to us (see the calculator), accept it instead of countering."]
         if round_no == max_rounds:
             lines.append("This is the LAST round: accept if the buyer's offer is acceptable to us, otherwise make "
                          "your best final offer or walk away.")
@@ -372,7 +398,9 @@ class BuyerAgent(BaseAgent):
                 bt = tools.revenue(best) + s.one_time_fees
                 lines.append(f"- The closest counter-offer inside our rules: {fmt_offer(best)} (total Rs {bt:,.0f}).")
         lines += ["", "CONVERSATION SO FAR", self._history_text(history), "", "TASK",
-                  "Decide your next move. Ask for a discount and better terms, then move towards the vendor in small steps."]
+                  "Decide your next move. Ask for a discount and better terms, then move towards the vendor in small steps.",
+                  "Free extras you ask for make the vendor's profit tighter; if price is the sticking point, drop that request. "
+                  "If the vendor's latest offer is acceptable to us (see the calculator), accept it instead of countering."]
         if round_no == max_rounds:
             lines.append("This is the LAST round: accept if the vendor's offer is acceptable to us, otherwise make "
                          "your best final counter-offer or walk away.")

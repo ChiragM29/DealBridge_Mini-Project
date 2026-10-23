@@ -41,7 +41,7 @@ APPROVAL
 
 S8. Safe deal. All rules are met and the customer risk is low or medium. The deal is approved automatically.
 
-S9. Borderline deal. Only S2 or S3 is broken. The Sales Manager decides, with the AI explanation.
+S9. Borderline deal. Only S2 or S3 is broken, or every rule is met but the customer is high risk. The Sales Manager decides, with the AI explanation.
 
 S10. Risky deal. S1, S4, S6 or S7 is broken. The deal is blocked and the AI suggests a safer offer.
 

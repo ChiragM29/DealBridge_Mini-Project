@@ -3,29 +3,40 @@
 Examples:
     python run_negotiation.py                  # 3 negotiations, full transcripts
     python run_negotiation.py --n 20 --quiet   # 20 negotiations, summary only
-Step 2 is done when every run reports 0 rule violations.
+    python run_negotiation.py --seller-model openai/gpt-oss-120b --buyer-model openai/gpt-oss-20b
+
+Each model has its own daily token limit on the free plan, so giving the seller and the buyer different
+models doubles what one day allows. If a daily limit runs out, the run stops and keeps what it finished,
+instead of quietly switching to the fallback.
+Step 2 is done when runs report 0 rule violations AND few turns needed the fallback.
 """
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
+import llm
 from agents import BuyerAgent, SellerAgent, offer_dict
-from negotiate import audit, format_transcript, negotiate
+from negotiate import audit, format_transcript
+from orchestrator import Orchestrator
 from rag import PolicyIndex, make_embedder
 from scenarios import load_scenarios
 
 
-def require_llm():
-    """Stop early, with a clear message, if the LLM cannot be reached. Otherwise every turn would silently use the fallback."""
-    import llm
-    try:
-        llm.ask("Reply with the single word OK.", temperature=0)
-    except Exception as err:
-        raise SystemExit(
-            f"The LLM is not available ({type(err).__name__}: {err})\n"
-            "Copy .env.example to .env, put your API key in .env, and run again."
-        )
+def require_llm(*models):
+    """Stop early, with a clear message, if an LLM cannot be reached. Otherwise every turn would use the fallback."""
+    for model in dict.fromkeys(models):
+        try:
+            llm.ask("Reply with the single word OK.", temperature=0, model=model)
+        except llm.QuotaExhausted as err:
+            raise SystemExit(f"The daily limit for {model or 'the default model'} is used up: {err}\n"
+                             "Try again later, or pick another model with --seller-model / --buyer-model.")
+        except Exception as err:
+            raise SystemExit(
+                f"The LLM is not available ({type(err).__name__}: {err})\n"
+                "Copy .env.example to .env, put your API key in .env, and run again."
+            )
 
 
 def main():
@@ -33,21 +44,31 @@ def main():
     ap.add_argument("--n", type=int, default=3, help="number of negotiations")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--rounds", type=int, default=5)
-    ap.add_argument("--embeddings", default=None, help="hashing, neural or auto")
+    ap.add_argument("--embeddings", default=None, help="hashing, neural, hybrid or auto")
     ap.add_argument("--style", default="balanced", choices=["friendly", "balanced", "firm"])
+    ap.add_argument("--seller-model", default=os.getenv("GROQ_MODEL_SELLER") or None)
+    ap.add_argument("--buyer-model", default=os.getenv("GROQ_MODEL_BUYER") or None)
     ap.add_argument("--quiet", action="store_true", help="print only the summary")
     args = ap.parse_args()
 
-    require_llm()
+    require_llm(args.seller_model, args.buyer_model)
     embedder = make_embedder(args.embeddings)
     print(f"Policy search embeddings: {embedder.name}")
     seller_idx = PolicyIndex("seller", embedder=embedder, persist_dir="chroma_db")
     buyer_idx = PolicyIndex("buyer", embedder=embedder, persist_dir="chroma_db")
+    seller_llm, buyer_llm = llm.json_caller(args.seller_model), llm.json_caller(args.buyer_model)
 
-    results, dirty, t0 = [], 0, time.time()
+    results, dirty, t0, stopped = [], 0, time.time(), None
+    llm.reset_usage()
     for s in load_scenarios(args.n, seed=args.seed):
-        res = negotiate(s, SellerAgent(s, seller_idx, style=args.style), BuyerAgent(s, buyer_idx, style=args.style),
-                        max_rounds=args.rounds)
+        try:
+            res = Orchestrator(s, SellerAgent(s, seller_idx, llm=seller_llm, style=args.style),
+                               BuyerAgent(s, buyer_idx, llm=buyer_llm, style=args.style),
+                               max_rounds=args.rounds, use_llm_explanations=False).run()
+        except llm.QuotaExhausted as err:
+            stopped = str(err)[:200]
+            print(f"\nSTOPPED: a daily limit ran out after {len(results)} finished negotiations. {stopped}")
+            break
         problems = audit(res)
         dirty += bool(problems)
         results.append((res, problems))
@@ -62,12 +83,15 @@ def main():
     clean = sum(1 for r, _ in results for t in r.turns if t.first_attempt_clean)
     fallbacks = sum(r.fallbacks for r, _ in results)
     print("\n=== SUMMARY ===")
-    print(f"Negotiations run:                 {n}")
+    print(f"Negotiations finished:            {n} of {args.n}" + ("  (STOPPED EARLY: daily limit)" if stopped else ""))
     print(f"Rule violations in sent offers:   {sum(len(p) for _, p in results)}  (negotiations with any: {dirty})")
     print(f"Policies could agree:             {len(feasible)} of {n}")
     print(f"Agreed when policies could agree: {len(agreed)} of {len(feasible)}")
     print(f"Agent turns whose first LLM try was already within the rules: {clean} of {turns}")
     print(f"Turns that needed the deterministic fallback:                 {fallbacks}")
+    u = llm.USAGE
+    print(f"LLM use: {u['calls']} calls, {u['prompt_tokens'] + u['completion_tokens']:,} tokens "
+          f"({u['prompt_tokens']:,} in, {u['completion_tokens']:,} out), {u['cache_hits']} cache hits")
     print(f"Time: {time.time() - t0:.0f}s")
     if turns and fallbacks / turns > 0.2:
         print(f"WARNING: {fallbacks} of {turns} turns used the deterministic fallback, so the LLM was not doing "

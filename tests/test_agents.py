@@ -214,3 +214,35 @@ def test_amount_variants_cover_common_ways_of_writing_a_number():
 def test_fmt_offer_is_readable():
     text = fmt_offer(Offer(10, 60000, 8, 15, 45, 2000))
     assert "discount 8%" in text and "advance 15%" in text and "45 days" in text
+
+
+def test_mentioning_margin_without_a_figure_is_allowed_but_stating_one_is_not():
+    for fine in ("This stays within our margin guidelines.", "Our margin is healthy on this."):
+        agent, _ = seller(reply(message=fine))
+        assert not agent.respond(1, 5, None, []).attempts[0]["problems"], fine
+    for leak in ("Our margin is 10% so we cannot go lower.", "We need a 10% margin.", "margin at 9.5 percent"):
+        agent, _ = seller(reply(message=leak), reply(message="Happy to help."))
+        assert agent.respond(1, 5, None, []).attempts[0]["problems"], leak
+
+
+def test_seller_prompt_states_the_free_extras_limit_in_rupees():
+    agent, llm = seller(reply())
+    agent.respond(2, 5, ask_from_buyer(discount_percent=15), [])
+    assert "Free extras must stay below Rs" in llm.prompts[0] and "drop free extras before cutting the discount" in llm.prompts[0]
+
+
+def test_a_spent_daily_quota_stops_the_run_instead_of_hiding_behind_the_fallback():
+    import llm
+    agent, _ = seller(llm.QuotaExhausted("tokens per day"))
+    with pytest.raises(llm.QuotaExhausted):
+        agent.respond(1, 5, None, [])
+    agent, _ = buyer(llm.QuotaExhausted("tokens per day"))
+    with pytest.raises(llm.QuotaExhausted):
+        agent.respond(1, 5, seller_offer(), [])
+
+
+def test_prompt_policy_text_is_short_statements_only():
+    from rag import Chunk
+    chunk = Chunk("S1", "seller", "rule", "Pricing Rules", "S1. Minimum margin. At least 10%.\nWhy: reason.\nExample: long example.")
+    text = SellerAgent._policy_text([chunk])
+    assert "Minimum margin" in text and "Why:" not in text and "Example:" not in text

@@ -159,10 +159,10 @@ def repair_seller_offer(
             needed = math.ceil(100 * (1 - limit / tools.revenue(o)))
             o = replace(o, advance_percent=min(100.0, max(o.advance_percent, float(needed))))
         elif "min_margin" in problems:
-            if o.discount_percent > 0:
-                o = replace(o, discount_percent=max(0.0, o.discount_percent - 0.5))
-            elif o.freebies_cost > 0:
+            if o.freebies_cost > 0:  # extras are optional; the discount is what the buyer cares about most
                 o = replace(o, freebies_cost=0.0)
+            elif o.discount_percent > 0:
+                o = replace(o, discount_percent=max(0.0, o.discount_percent - 0.5))
             elif o.payment_days > 0:
                 o = replace(o, payment_days=max(0, o.payment_days - 5))
             elif o.advance_percent < 100:

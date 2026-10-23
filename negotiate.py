@@ -19,6 +19,10 @@ class Result:
     turns: list[Turn] = field(default_factory=list)
     rounds_used: int = 0
     zone_exists: bool = True  # could any offer satisfy both policies?
+    approvals: dict = field(default_factory=dict)  # side -> scoring.Approval, for accepted deals
+    explanations: dict = field(default_factory=dict)  # side -> "Explain this deal" text
+    events: list = field(default_factory=list)  # mode switches and manager decisions
+    status: str = ""  # approved_automatically, approved_by_manager, waiting_for_manager, ... or the outcome
 
     @property
     def fallbacks(self) -> int:
@@ -84,8 +88,11 @@ def audit(result: Result) -> list[str]:
                else rules.check_buyer_offer(t.offer, s.budget, s.vendor_risk, s.one_time_fees))
         found += [f"round {t.round} {t.side}: {v.rule}" for v in bad]
     if result.outcome == "accepted" and result.final_offer is not None:
-        found += [f"final deal (seller rules): {v.rule}"
-                  for v in rules.check_seller_offer(result.final_offer, s.unit_cost, s.customer_risk)]
+        approved_by_manager = any(e.get("event") == "escalated_to_manager" and e.get("approved") for e in result.events)
+        for v in rules.check_seller_offer(result.final_offer, s.unit_cost, s.customer_risk):
+            if approved_by_manager and v.rule in ("max_discount", "max_freebies"):
+                continue  # S9: the Sales Manager may approve a deal that only breaks S2 or S3
+            found.append(f"final deal (seller rules): {v.rule}")
         found += [f"final deal (buyer rules): {v.rule}"
                   for v in rules.check_buyer_offer(result.final_offer, s.budget, s.vendor_risk, s.one_time_fees)]
     return found
@@ -98,7 +105,8 @@ def format_transcript(result: Result) -> str:
     for t in result.turns:
         body = fmt_offer(t.offer) if t.offer else t.action.replace("_", " ")
         flag = " [fallback]" if t.used_fallback else (f" [retried x{t.rejected_attempts}]" if t.rejected_attempts else "")
-        lines.append(f"  R{t.round} {t.side.upper():6} {t.action:9} {body}{flag}")
+        who = {"ai": "AI", "human": "HUMAN", "manager": "MANAGER"}.get(t.actor, t.actor)
+        lines.append(f"  R{t.round} {t.side.upper():6} ({who:7}) {t.action:9} {body}{flag}")
         if t.message:
             lines.append(f"           \"{t.message}\"")
     end = f"Result: {result.outcome.replace('_', ' ')}"

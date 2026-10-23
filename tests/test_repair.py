@@ -101,3 +101,12 @@ def test_buyer_repair_fuzz():
         budget = rng.uniform(100_000, 6_000_000)
         fixed = repair_buyer_offer(o, budget, rng.choice(["low", "medium"]))
         assert fixed is None or check_buyer_offer(fixed, budget, "low") == []
+
+
+def test_thin_margin_drops_free_extras_before_cutting_the_discount():
+    # 10% discount on a laptop with Rs 12,000 of free extras: margin is too low. Extras go first, the discount stays.
+    o = seller_offer(discount_percent=10, freebies_cost=12_000, advance_percent=10, payment_days=45)
+    assert check_seller_offer(o, COST, "medium") != []
+    fixed = repair_seller_offer(o, COST, "medium")
+    assert fixed.discount_percent == 10 and fixed.freebies_cost == 0
+    assert check_seller_offer(fixed, COST, "medium") == []

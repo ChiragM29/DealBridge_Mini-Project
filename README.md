@@ -63,3 +63,33 @@ python run_negotiation.py --n 20 --quiet
 
 Step 2 is done when `run_negotiation.py` reports 0 rule violations, **and** few turns needed the fallback
 (otherwise the LLM is not really negotiating).
+
+## Step 3: health, approvals, explanations and the three modes
+
+| File | What it does |
+|---|---|
+| `scoring.py` | Deal health colour (green, yellow, red) and approval status, following S8 to S10 and B5 to B7 |
+| `explain.py` | "Explain this deal": figures come from code, the LLM only phrases them, and any made-up number is rejected |
+| `humans.py` | Human seats: a terminal prompt, a cooperative stand-in (`--auto-human`) and a scripted human for tests |
+| `orchestrator.py` | The LangGraph graph: seller turn, buyer turn, next round, finish. Handles AI/human seats, Take over, Let AI continue, manager escalation, final approvals, and stalled talks |
+| `run_modes.py` | Try the three modes in the terminal |
+| `setup_env.py` | Saves your API key to `.env` with hidden input and tests it |
+
+```powershell
+python run_modes.py --mode ai-ai
+python run_modes.py --mode ai-human            # you play the buyer
+python run_modes.py --mode human-ai            # you play the seller
+python run_modes.py --mode ai-human --auto-human   # a stand-in plays the human, no typing
+python run_modes.py --mode ai-ai --take-over buyer:2
+```
+
+At your turn type `Enter` to use the closest allowed offer, `o` to type an offer, `a` to accept, `w` to walk away,
+or `ai` for "Let AI continue". Anything that breaks a rule is refused with the reason and the closest allowed offer.
+
+### Free-plan limits (important)
+On Groq's free plan each model has its own limit of **200,000 tokens per day** and 8,000 per minute. One agent
+turn costs about 1,000 tokens, so one model allows roughly 150 turns a day.
+- `--seller-model` and `--buyer-model` let each side use a different model (each has its own daily limit).
+- When a daily limit runs out, scripts stop and say so. They never quietly switch to the fallback.
+- `LLM_CACHE=1` in `.env` caches identical requests on disk, so repeating a run costs nothing.
+- Use `python run_negotiation.py ...` to see how many calls and tokens a run used.
