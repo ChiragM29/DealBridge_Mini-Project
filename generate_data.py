@@ -83,6 +83,22 @@ def _sigmoid(z: float) -> float:
     return 1 / (1 + np.exp(-z))
 
 
+# The generator's TRUE rule for whether a customer accepts, in log-odds. Models never see these numbers; they are
+# kept here so tests and evaluations can check what a model found, and score pricing decisions against the truth.
+WIN_INTERCEPT = -6 / 2.5
+WIN_COEFFICIENTS = {"discount_percent": 1 / 2.5, "payment_days": 0.01, "advance_percent": -0.015,
+                    "size_small": 0.0, "size_medium": 0.3}
+
+
+def win_probability(discount_percent: float, payment_days: float, advance_percent: float, size: str) -> float:
+    """The true chance that a customer of this size accepts an offer with these terms."""
+    c = WIN_COEFFICIENTS
+    z = (WIN_INTERCEPT + c["discount_percent"] * discount_percent + c["payment_days"] * payment_days
+         + c["advance_percent"] * advance_percent + (c["size_medium"] if size == "medium" else 0.0)
+         + (c["size_small"] if size == "small" else 0.0))
+    return float(_sigmoid(z))
+
+
 def make_deals(rng: np.random.Generator, customers: pd.DataFrame, products: pd.DataFrame, n: int = 500) -> pd.DataFrame:
     rate = SellerPolicy().cost_of_capital_percent
     rows = []
@@ -100,8 +116,7 @@ def make_deals(rng: np.random.Generator, customers: pd.DataFrame, products: pd.D
         offer = Offer(qty, p["list_price"], discount, advance, days, freebies)
         margin = margin_percent(offer, p["unit_cost"], rate)
 
-        z = (discount - 6) / 2.5 + 0.01 * days - 0.015 * advance + (0.3 if c["size"] == "medium" else 0.0)
-        won = rng.random() < _sigmoid(z)
+        won = rng.random() < win_probability(discount, days, advance, c["size"])
         days_late = round(max(0.0, rng.normal(c["avg_delay_days"], 4)), 1) if won else None
 
         rows.append({

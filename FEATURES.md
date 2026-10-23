@@ -42,7 +42,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
 | B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Done in code: 20 tests and the comparison in the results section below; not shown in the app yet (Step 8 and the customer card A3) |
-| B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Not started |
+| B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done in code: 18 tests and the results below; the suggested price is not shown in the app yet (Step 8) |
 | B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
 | B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
 | B5 | Contract clause checker | `contracts.py` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Not started |
@@ -162,9 +162,72 @@ generator's risk level for 31 of 50 customers (62%). It never calls a low-risk c
 customer low; the medium group is the hard one (2 of 15 right). The cut-offs (0.35 and 0.65) are a policy choice that
 was not tuned on these results.
 
+**Decision (24 October 2026):** XGBoost with SHAP stays the customer-scoring model, as the report says. The report must state both results: XGBoost is better on the real German Credit data, and logistic regression is as good or better on the simulated customers.
+
 **Not used for the customer score:** `avg_delay_days` and `risk_level`. In the simulated data the late days are drawn
 around `avg_delay_days` and `risk_level` is computed from the same inputs, so using them would be cheating. Real payment
 history would be added once real data exists.
+
+## Pricing-model results (Step 6)
+
+Produced by `python eval_pricing.py`. The data is simulated, so these results compare methods against a rule we know;
+they do not claim real-world accuracy. "Truth" is the rule `generate_data.py` used to make the deals; the model never sees it.
+
+**Predicting whether a customer accepts** (500 past deals, 66% accepted; 5-fold cross-validation repeated 5 times, a
+customer never on both sides of a split)
+
+| Model | AUC | Log-loss (lower is better) | Brier score (lower is better) |
+|---|---|---|---|
+| Always guess the overall rate | 0.500 ± 0.000 | 0.643 ± 0.011 | 0.225 ± 0.005 |
+| Logistic regression (used) | 0.885 ± 0.035 | 0.409 ± 0.062 | 0.133 ± 0.022 |
+| Gradient boosting | 0.867 ± 0.037 | 0.444 ± 0.076 | 0.142 ± 0.024 |
+
+Pricing needs honest probabilities, not only a good ranking, so log-loss and Brier score are shown. Logistic regression
+is used because its coefficients can be read and compared with the generator's rule.
+
+**Does it recover the hidden rule?** (effect on the log-odds of accepting; interval from 300 bootstrap resamples)
+
+| Input | True | Found | 95% interval |
+|---|---|---|---|
+| Intercept | -2.400 | -2.447 | -3.257 to -1.693 |
+| Each discount point | 0.400 | 0.393 | 0.337 to 0.472 |
+| Each payment day | 0.010 | 0.013 | 0.005 to 0.022 |
+| Each advance point | -0.015 | -0.015 | -0.038 to 0.007 |
+| Small firm (against micro) | 0.000 | -0.146 | -0.698 to 0.426 |
+| Medium firm (against micro) | 0.300 | 0.066 | -0.725 to 0.840 |
+
+The true value is inside the interval for all 6 numbers. The discount effect is found closely; the others have wide
+intervals, and the size effects are too uncertain to say anything with 500 deals (the medium-firm estimate, 0.07, is far
+from 0.30 but its interval is wide). With more past deals the estimates settle: the biggest error among discount, days
+and advance is 0.039 with 500 deals, 0.026 with 2,000 and 0.011 with 8,000, and the medium-firm effect is 0.293 at 8,000.
+
+**Do the prices it picks earn more than a fixed 8% discount with 30-day terms?** Each method's offer is scored by its true
+expected profit (true chance of acceptance times profit), so the model's own probabilities never mark its own homework.
+Every method may only use offers the seller policy allows. "Share" is the share of the best possible expected profit
+(the offer chosen with the true probabilities). Ten separate simulated histories, 200 new deals priced for each.
+
+| Past deals the model learns from | Fixed 8% / 30 days | Model picks the discount | Model also picks days and advance |
+|---|---|---|---|
+| 500 (this project) | 98.1% ± 0.2% | **98.6% ± 0.3%**, ahead of fixed in 9 of 10 histories, Rs 340 more per deal (± 289) | 98.1% ± 1.8%, ahead in 6 of 10, Rs 60 more per deal (± 1,253) |
+| 2,000 (10 histories) | 98.2% | 99.0%, ahead in 10 of 10, Rs 635 more per deal | 99.3% ± 1.7%, ahead in 9 of 10, Rs 923 more |
+| 8,000 (5 histories) | 98.1% | 99.1%, ahead in 5 of 5, Rs 733 more per deal | 99.7%, ahead in 5 of 5, Rs 1,260 more |
+
+What this does and does not show:
+- **The gain is small.** In this simulated market a fixed 8% discount with 30-day terms already earns about 98% of the best
+  possible expected profit, so there is at most about 2% to win. With 500 deals the model recovers about a quarter of that
+  gap (98.1% to 98.6%): consistent, but modest. The report should not call B2 a large profit gain.
+- **With 500 deals, only the discount is worth choosing.** Letting the model also choose payment days and advance is too
+  noisy (sometimes much worse than fixed: 93% in one history). It needs about 2,000 or more past deals, so the app's default
+  changes only the discount. We saw this on seeds 100 to 109 first and chose the default from it; the numbers above are
+  from fresh seeds (200 to 209).
+- **The best possible choice would use shorter payment periods** (about 13 days on average against 30), because in the
+  simulation's rule waiting costs more than the extra acceptance it buys. The model does not find this with 500 deals.
+- **Profit here counts only the cost of waiting the agreed days.** Late payment beyond the agreed days and bad debt are not
+  included (customer risk, B1, covers them).
+- **Seller side only.** The simulated acceptance rule was made without any buyer policy. In real negotiations the AI buyer
+  insists on at least 45 days and at most 20% advance (B3, B4), so a suggested price is the seller's best ask, not a
+  prediction that the deal will close.
+- The model-against-LLM comparison for E2 is still to be added in week 14.
 
 ## Numbers the report and slides promise
 

@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 420 tests, no internet or API key needed
+pytest                                  # 438 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -159,3 +159,27 @@ for reason in model.explain(X.iloc[[0]], top=3)[0]:
 ```
 
 The measured results, and what they do and do not show, are in `FEATURES.md` under "Credit-model results (Step 5)".
+
+## Step 6: win-probability pricing (B2)
+
+| File | What it does |
+|---|---|
+| `ml/pricing.py` | Learns the chance a customer accepts an offer, then picks the allowed offer with the best expected profit |
+| `eval_pricing.py` | Prints and saves the evidence: does it find the hidden rule, and does it beat a fixed 8% discount? |
+| `generate_data.py` | Now also exposes the simulated customers' true acceptance rule (`win_probability`), used only to judge models |
+
+```powershell
+python eval_pricing.py       # about a minute; saves runs/step6_<time>.json
+```
+
+```python
+import pandas as pd
+from ml.pricing import WinModel, win_training_frame
+customers, deals = pd.read_csv("data/customers.csv"), pd.read_csv("data/deals.csv")
+X, y, _ = win_training_frame(customers, deals)
+pick = WinModel().fit(X, y).recommend(qty=12, list_price=42000, unit_cost=33500, customer_risk="low", size="small")
+print(pick.offer, pick.p_win, pick.expected_profit)
+```
+
+Only offers the seller policy allows are ever considered. The measured gain is small; see "Pricing-model results
+(Step 6)" in `FEATURES.md` for the numbers and what they do and do not show.
