@@ -34,7 +34,7 @@ Step 0 is done when `streamlit run app.py` shows an LLM reply and the history li
 | `rules.py` | Rule checker. Returns the list of rules an offer breaks (empty = allowed) |
 | `generate_data.py` | Makes 50 customers, 8 products, 500 past deals in `data/*.csv` (seeded, repeatable) |
 | `db.py` | SQLite tables: customers, products, deals, messages, reminders. `python db.py` loads the CSVs |
-| `tests/` | 59 tests. Step 1 is done when `pytest` passes |
+| `tests/` | Automated tests (59 at Step 1; run `pytest` for the current count). Step 1 is done when `pytest` passes |
 
 The fake data follows hidden rules (riskier customers pay later, bigger discounts win more often)
 so the ML models in Steps 5-7 have something real to learn.
@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 438 tests, no internet or API key needed
+pytest                                  # 451 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet

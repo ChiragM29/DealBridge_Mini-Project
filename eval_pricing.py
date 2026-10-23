@@ -98,7 +98,7 @@ def report(label, result):
         line[m]["gain_per_deal_sd"] = float(df[col].std())
     print(f"  average gain per deal over fixed: discount-only Rs {df['gain_discount'].mean():,.0f} "
           f"(± {df['gain_discount'].std():,.0f}), all terms Rs {df['gain_all'].mean():,.0f} (± {df['gain_all'].std():,.0f}); "
-          f"{result['skipped']} deals skipped (policy allows no offer on the usual terms)")
+          f"{result['skipped']} deals skipped (no allowed offer on the usual terms inside the range of past deals)")
     return line, df
 
 

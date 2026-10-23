@@ -15,8 +15,8 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 |---|---|---|---|---|---|
 | C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: 0 rule violations in every real negotiation so far (12 clean runs on unseen deals, 1 of 55 turns needed the fallback); the 50-run evidence is for week 14 |
 | C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | In progress: budget and total-cost checks work; hidden-fee detection and quote comparison arrive with the quote reader (weeks 9 and 10) |
-| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Done: 51 orchestrator tests; all three modes and take-over also ran with the real LLM |
-| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (Step 1). Repair functions that find the closest allowed offer: built in Step 2 and tested (33 tests); shown to users in week 3 | 1 and 3 | Done: the checker (59 tests) and the repair functions (tested) are used by the agents and shown to people as the closest allowed offer |
+| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Done: 54 orchestrator tests; all three modes and take-over also ran with the real LLM |
+| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 24 rule-checker tests and 19 money-maths tests pass. Repair functions that find the closest allowed offer: built in Step 2 and tested (18 tests); shown to users in week 3 | 1 and 3 | Done: the checker (24 tests) and the repair functions (18 tests) are used by the agents and shown to people as the closest allowed offer |
 | C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | Right rule in the top 3 for 80% of seller and 92% of buyer test questions; the agents' rule citations were real rule ids 100% of the time (126 citations) and came from the retrieved rules 97% of the time | 2 | Done |
 | C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Done: one test for each outcome, plus manager escalation and final approval; a real run showed automatic approval with explanations |
 | C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Done: colour follows S8 to S10, tested on safe, borderline and risky deals |
@@ -42,7 +42,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
 | B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Done in code: 20 tests and the comparison in the results section below; not shown in the app yet (Step 8 and the customer card A3) |
-| B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done in code: 18 tests and the results below; the suggested price is not shown in the app yet (Step 8) |
+| B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done in code: 22 tests and the results below; the suggested price is not shown in the app yet (Step 8) |
 | B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
 | B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
 | B5 | Contract clause checker | `contracts.py` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Not started |
@@ -73,7 +73,7 @@ The synopsis conclusion lists these measurements. Each has a row here.
 | E5 | Negotiation outcomes | 50 negotiations: deals closed and average margin | Fixed-rule negotiator | 14 |
 | E6 | Extraction accuracy | 15 digital and scanned quotes with hand-marked answers | Hand-marked values | 9 |
 | E7 | Forecast error (MAPE) | Hold-out weeks of simulated payment history | Naive forecast | 7 |
-| E8 | Calculation correctness and speed | Hand-checked tests (59 pass already) and seconds per deal check, timed | Hand calculation | 14 |
+| E8 | Calculation correctness and speed | Hand-checked tests (43 pass already: 19 on the money maths, 24 on the rule checker) and seconds per deal check, timed | Hand calculation | 14 |
 
 ## Tools the report names
 
@@ -116,6 +116,8 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Deals that cannot happen.** The seller's rules can demand more advance than the buyer's policy allows (S6 and S7 against B4), so a share of random deals have no agreement inside both policies. Of 12 unseen deals, 3 had none, and the agents correctly never agreed to those. `agreement_exists()` tells these cases apart from real failures.
 - **Interpretation of S9.** A deal that meets every rule but is for a high-risk customer is treated as borderline (the Sales Manager decides); the seller handbook now says so.
 - **Model.** `llama-3.3-70b-versatile` is no longer offered to this account; the default is `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the second model.
+- **Local model (Ollama, `qwen2.5:7b-instruct`).** Four real negotiations ran on the team's laptop with no key and no daily limit: 0 rule violations, 2 of 24 turns needed the fallback, the model's first try was already within the rules in 14 of 24 turns, and the four took 209 seconds (about 52 seconds each). It is weaker than the cloud models, which needed the fallback in 1 of 55 turns, but the rule checker still blocked every bad offer. Always report which model produced a result.
+- **Earlier batch.** A 20-negotiation batch on 23 October used the fallback in 43 of 121 turns because the free daily token limit ran out partway. It had 0 violations, but it is not evidence of what the language model can do, so it is not counted in the figures above.
 
 ## How the web app works (Step 4)
 
@@ -124,6 +126,7 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Two computers:** every browser talks to one server and one SQLite file, so a person on a second computer can negotiate against an AI, or against another person. Only one browser at a time runs an AI turn (a claim lock), and stale writes are refused.
 - **AI turns run while someone has the Negotiation room open.** There is no background worker yet; a deal nobody is looking at waits.
 - **Not yet done in the app:** the dashboard (C10), reminders (C11), the customer card (A3) and the PDF (A4) come in later steps.
+- **Checked in a real browser (24 October 2026).** On one computer: login, a purchase request, an AI-against-AI negotiation with the real language model, automatic approval and the explanation all worked, and the buyer saw only their own private figures. The check also found two display faults that the automated tests had missed: Streamlit printed its own help text under an empty requests table and under the final status banner. Both are fixed, and tests now guard against them. The two-laptop demo (C9) is still to be done.
 
 ## Credit-model results (Step 5)
 
@@ -227,6 +230,11 @@ What this does and does not show:
 - **Seller side only.** The simulated acceptance rule was made without any buyer policy. In real negotiations the AI buyer
   insists on at least 45 days and at most 20% advance (B3, B4), so a suggested price is the seller's best ask, not a
   prediction that the deal will close.
+- **About 8% of deals get no suggestion.** The model has only seen advances up to 30%, and it is never asked to guess
+  beyond what it has seen. A large order whose unpaid amount needs a bigger advance to stay under the credit limit (S7)
+  is skipped: the policy does allow such an offer (for example a 61% advance for 111 network switches to a high-risk
+  customer), but no past deal looks like it. The what-if calculator (C8) still shows the closest allowed offer for
+  those deals. In the comparison above these deals are left out for every method (163 of 2,000).
 - The model-against-LLM comparison for E2 is still to be added in week 14.
 
 ## Numbers the report and slides promise
