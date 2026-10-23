@@ -13,13 +13,13 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
-| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: built and tested offline; runs with the real LLM wait for the API key in `.env` |
-| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | In progress: built and tested offline; runs with the real LLM wait for the API key in `.env` |
-| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Not started |
-| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (Step 1). Repair functions that find the closest allowed offer: built in Step 2 and tested (33 tests); shown to users in week 3 | 1 and 3 | In progress |
-| C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | On 20 test questions the agent cites the correct rule id | 2 | In progress: handbooks, hybrid search and tests done (right rule in top 3 for 87% of seller and 92% of buyer test questions); agent citation test waits for the real LLM |
-| C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Not started |
-| C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Not started |
+| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: 0 rule violations in every real negotiation so far (12 clean runs on unseen deals, 1 of 55 turns needed the fallback); the 50-run evidence is for week 14 |
+| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | In progress: budget and total-cost checks work; hidden-fee detection and quote comparison arrive with the quote reader (weeks 9 and 10) |
+| C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Done: 51 orchestrator tests; all three modes and take-over also ran with the real LLM |
+| C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 59 tests pass (Step 1). Repair functions that find the closest allowed offer: built in Step 2 and tested (33 tests); shown to users in week 3 | 1 and 3 | Done: the checker (59 tests) and the repair functions (tested) are used by the agents and shown to people as the closest allowed offer |
+| C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | Right rule in the top 3 for 80% of seller and 92% of buyer test questions; the agents' rule citations were real rule ids 100% of the time (126 citations) and came from the retrieved rules 97% of the time | 2 | Done |
+| C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Done: one test for each outcome, plus manager escalation and final approval; a real run showed automatic approval with explanations |
+| C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Done: colour follows S8 to S10, tested on safe, borderline and risky deals |
 | C8 | What-if slider | `app.py` | Moving the slider changes the margin to the value `tools.py` gives | 4 | Not started |
 | C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | Not started |
 | C10 | Dashboard | `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Not started |
@@ -109,6 +109,13 @@ Each tool was installed in a clean Python 3.12 environment on Windows and given 
 Install tip: keep the project folder path short. The first attempt failed on Windows' 260-character path limit because the test folder was deeply nested.
 
 Open item: installing ChromaDB and PaddleOCR in the same environment printed a PyYAML version warning. ChromaDB still worked, but re-test both together when RAG and OCR are added to the project environment.
+
+## Limits found while building
+
+- **Free LLM plan.** On Groq's free plan each model allows 200,000 tokens per day and 8,000 per minute. One agent turn costs about 1,100 tokens, so one model allows roughly 150 turns a day. Each 50-negotiation experiment (E1, E5) needs about 600,000 tokens, so those runs need several days of quota, a second provider (a free Gemini key), or the cache (`LLM_CACHE=1`) for repeats. Scripts stop loudly when a daily limit is reached instead of quietly using the fallback.
+- **Deals that cannot happen.** The seller's rules can demand more advance than the buyer's policy allows (S6 and S7 against B4), so a share of random deals have no agreement inside both policies. Of 12 unseen deals, 3 had none, and the agents correctly never agreed to those. `agreement_exists()` tells these cases apart from real failures.
+- **Interpretation of S9.** A deal that meets every rule but is for a high-risk customer is treated as borderline (the Sales Manager decides); the seller handbook now says so.
+- **Model.** `llama-3.3-70b-versatile` is no longer offered to this account; the default is `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the second model.
 
 ## Numbers the report and slides promise
 
