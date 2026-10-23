@@ -41,7 +41,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
-| B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Not started |
+| B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Done in code: 20 tests and the comparison in the results section below; not shown in the app yet (Step 8 and the customer card A3) |
 | B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Not started |
 | B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
 | B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
@@ -124,6 +124,47 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Two computers:** every browser talks to one server and one SQLite file, so a person on a second computer can negotiate against an AI, or against another person. Only one browser at a time runs an AI turn (a claim lock), and stale writes are refused.
 - **AI turns run while someone has the Negotiation room open.** There is no background worker yet; a deal nobody is looking at waits.
 - **Not yet done in the app:** the dashboard (C10), reminders (C11), the customer card (A3) and the PDF (A4) come in later steps.
+
+## Credit-model results (Step 5)
+
+Produced by `python eval_credit.py` (seed 42). Repeated 5-fold cross-validation, 5 repeats, so 25 test folds; the
+figure after ± is the spread across folds. F1 treats a bad payer as the positive class. "F1 tuned" picks its cut-off
+on the training part only, so the test part never influences it.
+
+**E3: German Credit (public, 1,000 applicants, 30% bad payers, 18 columns)**
+
+| Model | AUC | F1 at 0.5 | F1 tuned |
+|---|---|---|---|
+| Logistic regression (baseline) | 0.779 ± 0.025 | 0.519 ± 0.039 | 0.596 ± 0.031 |
+| XGBoost | 0.795 ± 0.026 | 0.542 ± 0.052 | 0.604 ± 0.035 |
+
+XGBoost is ahead on AUC by 0.017 on average and in 22 of 25 folds: a small but steady gain, not a large one. The
+sex-linked column (`personal_status`) and the nationality-linked column (`foreign_worker`) are not used, because a credit
+model should not judge people on them. With all 20 columns XGBoost scores the same (AUC 0.795) and logistic regression
+0.785, so leaving them out costs XGBoost nothing. The strongest reasons on this data are the checking-account status,
+the loan duration, the amount, the purpose and the credit history.
+
+**DealBridge customers (simulated): will a won deal be paid more than 20 days late?** (329 won deals from 50 customers,
+48% late; a customer is never in both the training and the test part)
+
+| Model | AUC | F1 at 0.5 | F1 tuned |
+|---|---|---|---|
+| Logistic regression | 0.925 ± 0.046 | 0.827 ± 0.076 | 0.826 ± 0.074 |
+| XGBoost | 0.888 ± 0.057 | 0.757 ± 0.127 | 0.738 ± 0.102 |
+
+Here logistic regression is better (XGBoost is ahead in only 6 of 25 folds). With three times as many simulated customers
+(150) the gap closes to a tie (AUC 0.897 against 0.895). The generator's hidden rule is a straight-line sum of its inputs,
+which is exactly what logistic regression fits, so we expect this on simulated data; we have not proved that this is the
+only reason. The report states both results. What the XGBoost model learned matches the hidden rule: GST filing
+regularity, late payments, legal cases and years in business have the largest effects (0.87 to 1.11), and sector, which the
+generator never uses, has a small one (0.22). Turned into low, medium and high words, the ML model agrees with the
+generator's risk level for 31 of 50 customers (62%). It never calls a low-risk customer high and calls one high-risk
+customer low; the medium group is the hard one (2 of 15 right). The cut-offs (0.35 and 0.65) are a policy choice that
+was not tuned on these results.
+
+**Not used for the customer score:** `avg_delay_days` and `risk_level`. In the simulated data the late days are drawn
+around `avg_delay_days` and `risk_level` is computed from the same inputs, so using them would be cheating. Real payment
+history would be added once real data exists.
 
 ## Numbers the report and slides promise
 

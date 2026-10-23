@@ -6,3 +6,5 @@ scikit-learn>=1.5
 pytest>=8.0
 chromadb>=1.0
 langgraph>=0.2
+xgboost>=3.4
+shap>=0.54

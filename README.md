@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 400 tests, no internet or API key needed
+pytest                                  # 420 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -137,3 +137,25 @@ with a different role. Anyone on the network can reach the login page, so stop t
 `DEALBRIDGE_DB` database file (default `dealbridge.db`) | `RAG_EMBEDDINGS` hashing, neural, hybrid or auto |
 `DEALBRIDGE_LLM_EXPLANATIONS=0` uses the fixed explanation text instead of the LLM | `GROQ_MODEL_SELLER` and
 `GROQ_MODEL_BUYER` choose a model per side.
+
+## Step 5: credit-risk model (B1, E3)
+
+| File | What it does |
+|---|---|
+| `ml/credit.py` | XGBoost bad-payer model with SHAP reasons, a logistic-regression baseline, repeated cross-validation |
+| `eval_credit.py` | Prints and saves the comparison on German Credit and on the simulated customers |
+| `data/external/german_credit.csv` | Public German Credit data (UCI Statlog, CC BY 4.0), kept in the repository so the project works offline |
+
+```powershell
+python eval_credit.py        # takes a few minutes; saves runs/step5_<time>.json
+```
+
+```python
+from ml.credit import CreditModel, describe, load_german_credit
+X, y, cols = load_german_credit()
+model = CreditModel(cols).fit(X, y)
+for reason in model.explain(X.iloc[[0]], top=3)[0]:
+    print(describe(reason))          # for example: "checking status = <0 raises the risk"
+```
+
+The measured results, and what they do and do not show, are in `FEATURES.md` under "Credit-model results (Step 5)".
