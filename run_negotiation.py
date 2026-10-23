@@ -46,10 +46,14 @@ def main():
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--embeddings", default=None, help="hashing, neural, hybrid or auto")
     ap.add_argument("--style", default="balanced", choices=["friendly", "balanced", "firm"])
+    ap.add_argument("--provider", choices=["groq", "gemini", "ollama"], default=None,
+                    help="which LLM provider to use (default: LLM_PROVIDER in .env)")
     ap.add_argument("--seller-model", default=os.getenv("GROQ_MODEL_SELLER") or None)
     ap.add_argument("--buyer-model", default=os.getenv("GROQ_MODEL_BUYER") or None)
     ap.add_argument("--quiet", action="store_true", help="print only the summary")
     args = ap.parse_args()
+    if args.provider:
+        os.environ["LLM_PROVIDER"] = args.provider
 
     require_llm(args.seller_model, args.buyer_model)
     embedder = make_embedder(args.embeddings)

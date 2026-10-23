@@ -53,8 +53,9 @@ def test_exact_topic_comes_first(seller):
 def test_two_indexes_in_one_process_do_not_disturb_each_other(seller):
     other = PolicyIndex("seller", embedder=HashingEmbedder())
     for index in (seller, other):
-        assert index._collection.count() == len(index.chunks)
+        assert index.count() == len(index.chunks)
         assert len(index.search("discount", k=50)) == len(index.chunks)
+        assert index.rebuilds == 0  # nothing had to be repaired
 
 
 def test_offline_embedder_finds_the_right_rule_most_of_the_time(seller, buyer):
@@ -67,3 +68,17 @@ def test_offline_embedder_finds_the_right_rule_most_of_the_time(seller, buyer):
 def test_unknown_side_is_rejected():
     with pytest.raises(ValueError):
         PolicyIndex("manager", embedder=HashingEmbedder())
+
+
+def test_index_repairs_itself_if_its_data_disappears():
+    index = PolicyIndex("seller", embedder=HashingEmbedder())
+    index._client.delete_collection(index._collection.name)  # simulate the in-memory data vanishing
+    found = index.search("maximum discount allowed", k=3)
+    assert found and found[0].rule_id == "S2" and index.rebuilds == 1
+    assert index.count() == len(index.chunks)
+
+
+def test_count_also_repairs_an_index_that_lost_its_rules():
+    index = PolicyIndex("buyer", embedder=HashingEmbedder())
+    index._client.delete_collection(index._collection.name)
+    assert index.count() == len(index.chunks) and index.rebuilds == 1

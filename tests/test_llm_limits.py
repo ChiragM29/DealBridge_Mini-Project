@@ -25,8 +25,10 @@ class FakeOpenAI:
 
     outcomes: list = []
     requests: list = []
+    inits: list = []
 
     def __init__(self, **kwargs):
+        FakeOpenAI.inits.append(kwargs)
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(self, **kwargs):
@@ -39,7 +41,7 @@ class FakeOpenAI:
 
 @pytest.fixture(autouse=True)
 def fake_provider(monkeypatch, tmp_path):
-    FakeOpenAI.outcomes, FakeOpenAI.requests = [], []
+    FakeOpenAI.outcomes, FakeOpenAI.requests, FakeOpenAI.inits = [], [], []
     monkeypatch.setattr(llm, "OpenAI", FakeOpenAI)
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
@@ -157,3 +159,51 @@ def test_pinned_callers_use_their_model():
     assert llm.json_caller("openai/gpt-oss-20b")("p", "s") == {"x": 1}
     assert llm.text_caller("openai/gpt-oss-20b")("p", "s") == "plain"
     assert {r["model"] for r in FakeOpenAI.requests} == {"openai/gpt-oss-20b"}
+
+
+# ------------------------------------------------------------------ local model (Ollama)
+
+def test_local_model_needs_no_key_and_uses_the_local_address(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    FakeOpenAI.outcomes = [answer("hi")]
+    assert llm.ask("hello") == "hi"
+    init, request = FakeOpenAI.inits[0], FakeOpenAI.requests[0]
+    assert init["base_url"] == "http://localhost:11434/v1" and init["timeout"] == 300
+    assert request["model"] == "qwen2.5:7b-instruct" and "extra_body" not in request
+
+
+def test_local_address_and_model_can_be_changed(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://192.168.1.5:11434/v1")
+    monkeypatch.setenv("OLLAMA_MODEL", "llama3.1:8b")
+    FakeOpenAI.outcomes = [answer()]
+    llm.ask("x")
+    assert FakeOpenAI.inits[0]["base_url"] == "http://192.168.1.5:11434/v1"
+    assert FakeOpenAI.requests[0]["model"] == "llama3.1:8b"
+
+
+def test_cloud_providers_still_demand_a_key_and_have_a_normal_timeout(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        llm.ask("x")
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    FakeOpenAI.outcomes = [answer()]
+    llm.ask("x")
+    assert FakeOpenAI.inits[-1]["timeout"] == 60
+
+
+def test_cached_replies_are_kept_apart_per_provider(monkeypatch):
+    monkeypatch.setenv("LLM_CACHE", "1")
+    FakeOpenAI.outcomes = [answer("cloud"), answer("local")]
+    assert llm.ask("q", temperature=0, model="same-name") == "cloud"
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    assert llm.ask("q", temperature=0, model="same-name") == "local"
+
+
+def test_unknown_provider_is_rejected(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "skynet")
+    with pytest.raises(ValueError):
+        llm.ask("x")

@@ -31,11 +31,15 @@ def main():
     ap.add_argument("--take-over", default="", help="e.g. buyer:2 means a human takes over the buyer at round 2")
     ap.add_argument("--manager", choices=["none", "approve", "reject", "ask"], default="none")
     ap.add_argument("--embeddings", default="hashing", help="hashing (fast), neural or hybrid")
+    ap.add_argument("--provider", choices=["groq", "gemini", "ollama"], default=None,
+                    help="which LLM provider to use (default: LLM_PROVIDER in .env)")
     ap.add_argument("--seller-model", default=os.getenv("GROQ_MODEL_SELLER") or None)
     ap.add_argument("--buyer-model", default=os.getenv("GROQ_MODEL_BUYER") or None)
     ap.add_argument("--explain-model", default=os.getenv("GROQ_MODEL_EXPLAIN") or None)
     ap.add_argument("--template-explanations", action="store_true", help="skip the LLM for Explain this deal")
     args = ap.parse_args()
+    if args.provider:
+        os.environ["LLM_PROVIDER"] = args.provider
 
     for model in dict.fromkeys([args.seller_model, args.buyer_model]):
         try:

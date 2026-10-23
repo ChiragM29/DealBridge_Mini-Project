@@ -139,6 +139,7 @@ class PolicyIndex:
         self.by_id = {c.rule_id: c for c in self.chunks}
         self.embedder = embedder or make_embedder()
         self.persistent = persist_dir is not None
+        self.rebuilds = 0  # how many times the index had to repair itself
         settings = Settings(anonymized_telemetry=False)
         self._client = (
             chromadb.PersistentClient(path=persist_dir, settings=settings)
@@ -163,10 +164,34 @@ class PolicyIndex:
         )
         return col
 
-    def search(self, query: str, k: int = 3) -> list[Chunk]:
-        res = self._collection.query(
+    def _query(self, query: str, k: int) -> dict:
+        return self._collection.query(
             query_embeddings=self.embedder.embed([query]), n_results=min(k, len(self.chunks))
         )
+
+    def _heal(self) -> None:
+        """Rebuild the collection from the handbook. Used if the in-memory data ever goes missing."""
+        self.rebuilds += 1
+        self._collection = self._build()
+
+    def count(self) -> int:
+        """Number of rules stored (repairs the index first if it has lost them)."""
+        try:
+            if self._collection.count() == len(self.chunks):
+                return len(self.chunks)
+        except Exception:
+            pass
+        self._heal()
+        return self._collection.count()
+
+    def search(self, query: str, k: int = 3) -> list[Chunk]:
+        try:
+            res = self._query(query, k)
+            if not res["ids"][0]:
+                raise LookupError("empty result")
+        except Exception:  # the collection vanished or came back empty: rebuild once and retry
+            self._heal()
+            res = self._query(query, k)
         return [
             Chunk(self.by_id[rid].rule_id, self.side, self.by_id[rid].kind, self.by_id[rid].section,
                   self.by_id[rid].text, dist)

@@ -1,6 +1,6 @@
 """Tiny wrapper so the rest of DealBridge can talk to an LLM in one line.
 
-Groq and Gemini both expose an OpenAI-compatible API, so one client works for both.
+Groq, Gemini and a local Ollama server all expose an OpenAI-compatible API, so one client works for all three.
 
 Free plans have hard limits (for example 200,000 tokens per day per model on Groq), so this module also:
   - raises QuotaExhausted when a DAILY limit is hit, so an experiment stops instead of quietly degrading;
@@ -39,6 +39,15 @@ PROVIDERS = {
         "model_env": "GEMINI_MODEL",
         "default_model": "gemini-2.0-flash",
     },
+    # A model running on this computer through Ollama: free, no key, no daily limit, works offline.
+    "ollama": {
+        "base_url": "http://localhost:11434/v1",
+        "base_url_env": "OLLAMA_BASE_URL",
+        "key_env": None,
+        "model_env": "OLLAMA_MODEL",
+        "default_model": "qwen2.5:7b-instruct",
+        "timeout": 300,
+    },
 }
 
 USAGE = {"calls": 0, "cache_hits": 0, "prompt_tokens": 0, "completion_tokens": 0}
@@ -54,12 +63,24 @@ def _settings(model: str | None = None):
     if name not in PROVIDERS:
         raise ValueError(f"LLM_PROVIDER must be one of {list(PROVIDERS)}, got '{name}'")
     cfg = PROVIDERS[name]
-    key = os.getenv(cfg["key_env"], "").strip()
-    if not key:
-        raise RuntimeError(
-            f"No API key found. Copy .env.example to .env and set {cfg['key_env']}."
-        )
-    return cfg["base_url"], key, model or os.getenv(cfg["model_env"], cfg["default_model"])
+    if cfg["key_env"] is None:  # a local server needs no key
+        key = "not-needed"
+    else:
+        key = os.getenv(cfg["key_env"], "").strip()
+        if not key:
+            raise RuntimeError(
+                f"No API key found. Copy .env.example to .env and set {cfg['key_env']}."
+            )
+    base_url = os.getenv(cfg.get("base_url_env", ""), "").strip() or cfg["base_url"]
+    return base_url, key, model or os.getenv(cfg["model_env"], cfg["default_model"])
+
+
+def provider_name() -> str:
+    return os.getenv("LLM_PROVIDER", "groq").lower()
+
+
+def provider_timeout() -> int:
+    return PROVIDERS.get(provider_name(), {}).get("timeout", 60)
 
 
 # ----------------------------------------------------------------------- cache
@@ -124,13 +145,13 @@ def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: 
 
     cache_key = None
     if temperature == 0 and os.getenv("LLM_CACHE", "0").lower() in ("1", "true", "yes"):
-        cache_key = hashlib.sha256(json.dumps([model, system, prompt, json_mode, effort]).encode()).hexdigest()
+        cache_key = hashlib.sha256(json.dumps([provider_name(), model, system, prompt, json_mode, effort]).encode()).hexdigest()
         hit = _cache_get(cache_key)
         if hit is not None:
             USAGE["cache_hits"] += 1
             return hit
 
-    client = OpenAI(base_url=base_url, api_key=key, max_retries=2, timeout=60)
+    client = OpenAI(base_url=base_url, api_key=key, max_retries=2, timeout=provider_timeout())
     kwargs = dict(
         model=model,
         temperature=temperature,

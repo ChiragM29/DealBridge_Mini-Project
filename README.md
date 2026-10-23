@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 294 tests, no internet or API key needed
+pytest                                  # 301 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -93,3 +93,15 @@ turn costs about 1,000 tokens, so one model allows roughly 150 turns a day.
 - When a daily limit runs out, scripts stop and say so. They never quietly switch to the fallback.
 - `LLM_CACHE=1` in `.env` caches identical requests on disk, so repeating a run costs nothing.
 - Use `python run_negotiation.py ...` to see how many calls and tokens a run used.
+
+### Free local model (Ollama): no key, no daily limit, works offline
+Ollama runs open-source models on your own computer and speaks the same API as the cloud providers.
+
+```powershell
+winget install --id Ollama.Ollama -e          # one-time install (about 1 GB)
+ollama pull qwen2.5:7b-instruct               # one-time model download (about 4.7 GB)
+python run_negotiation.py --n 12 --provider ollama
+python run_modes.py --mode ai-human --auto-human --provider ollama
+```
+Or set `LLM_PROVIDER=ollama` in `.env`. A 7B local model is weaker than the cloud models, so expect more retries
+(the rule gate still blocks every bad offer). Always report which model produced a result.
