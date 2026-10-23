@@ -116,6 +116,7 @@ Or set `LLM_PROVIDER=ollama` in `.env`. A 7B local model is weaker than the clou
 | `whatif.py` | The what-if calculators (C8) for the seller (margin, health, closest allowed offer) and the buyer (total against budget) |
 
 ### Run it on one computer
+This project's `.streamlit/config.toml` keeps the app private to this computer by default.
 ```powershell
 python -m streamlit run app.py
 ```
