@@ -67,6 +67,24 @@ CREATE TABLE IF NOT EXISTS reminders (
     done        INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    user_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT NOT NULL UNIQUE,
+    full_name     TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('salesperson', 'sales_manager', 'procurement_officer', 'finance_head')),
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS negotiations (
+    deal_id       INTEGER PRIMARY KEY REFERENCES deals (deal_id),
+    scenario_json TEXT NOT NULL,
+    state_json    TEXT NOT NULL,
+    version       INTEGER NOT NULL DEFAULT 0,
+    busy_until    REAL NOT NULL DEFAULT 0,
+    created_by    TEXT,
+    updated       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
 CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);
 """
@@ -75,9 +93,12 @@ SEED_TABLES = ("customers", "products", "deals")  # load order matters: deals re
 
 
 def connect(path: str = DEFAULT_DB) -> sqlite3.Connection:
-    con = sqlite3.connect(path)
+    """Open the database. WAL mode lets several browsers read while one writes."""
+    con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    if path != ":memory:":
+        con.execute("PRAGMA journal_mode = WAL")
     return con
 
 

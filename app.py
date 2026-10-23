@@ -1,48 +1,389 @@
-"""Step 0 Streamlit app: type a question, get an LLM reply, keep a small history in SQLite.
+"""DealBridge web app.
 
-Run:  streamlit run app.py
+Run on one computer:        streamlit run app.py
+Let other computers join:   streamlit run app.py --server.address 0.0.0.0
+    then open  http://<this computer's IP address>:8501  from the other computer (same Wi-Fi).
+
+Four roles, each with its own pages (see auth.py):
+  Procurement Officer -> My purchases      Salesperson   -> Seller desk (with the what-if calculator)
+  Finance Head, Sales Manager -> Approvals          Everyone -> Negotiation room
 """
-import sqlite3
+import os
+from dataclasses import asdict
 
+import pandas as pd
 import streamlit as st
 
-from llm import ask
+import auth
+import db
+import llm
+import whatif
+from rag import PolicyIndex, make_embedder
+from session import Engine, Store, incoming_offer, waiting_for
 
-DB = "dealbridge.db"
+DB_PATH = os.getenv("DEALBRIDGE_DB", "dealbridge.db")
+POLL_SECONDS = 3
+COLOR_TEXT = {"green": "GREEN: safe", "yellow": "YELLOW: borderline", "red": "RED: risky"}
+STATUS_TEXT = {
+    "open": "In progress", "accepted": "Agreed", "walked_away": "A side walked away", "max_rounds": "No deal (round limit)",
+    "stalled": "No deal (neither side moved)", "approved_automatically": "Agreed and approved automatically",
+    "approved_by_manager": "Agreed and approved by a manager", "waiting_for_manager": "Agreed, waiting for a manager",
+    "rejected_by_manager": "Agreed, but rejected by a manager",
+}
 
-st.set_page_config(page_title="DealBridge", page_icon=None)
-st.title("DealBridge")
-st.caption("Step 0: Streamlit + LLM + SQLite working together")
-
-
-def db():
-    con = sqlite3.connect(DB)
-    con.execute(
-        "CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, question TEXT, answer TEXT, "
-        "created TEXT DEFAULT CURRENT_TIMESTAMP)"
-    )
-    return con
+st.set_page_config(page_title="DealBridge", layout="wide")
 
 
-question = st.text_area("Ask something about a deal", "Explain what a 15% discount with 90-day payment does to profit.")
+# ------------------------------------------------------------------- shared setup
 
-if st.button("Ask"):
-    if not question.strip():
-        st.error("Enter a question first")
-    else:
+@st.cache_resource
+def get_store(db_path: str) -> Store:
+    con = db.init_db(db_path)
+    if con.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 0:
+        db.load_seed(con, "data")
+    auth.seed_demo_users(con, os.path.join(os.path.dirname(os.path.abspath(db_path)), "demo_users.txt"))
+    con.close()
+    return Store(db_path)
+
+
+@st.cache_resource
+def get_engine(db_path: str, provider: str, embeddings: str) -> Engine:
+    embedder = make_embedder(embeddings)
+    return Engine(get_store(db_path), PolicyIndex("seller", embedder=embedder), PolicyIndex("buyer", embedder=embedder),
+                  seller_llm=llm.json_caller(os.getenv("GROQ_MODEL_SELLER") or None),
+                  buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None),
+                  explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
+                  use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1")
+
+
+def engine() -> Engine:
+    return get_engine(DB_PATH, os.getenv("LLM_PROVIDER", "groq"), os.getenv("RAG_EMBEDDINGS", "auto"))
+
+
+def terms(o: dict | None) -> str:
+    if not o:
+        return ""
+    return (f"{o['discount_percent']:g}% discount | {o['advance_percent']:g}% advance | {o['payment_days']} days | "
+            f"free extras Rs {o['freebies_cost']:,.0f}")
+
+
+def health_box(color: str, reasons) -> None:
+    box = {"green": st.success, "yellow": st.warning, "red": st.error}[color]
+    box(f"{COLOR_TEXT[color]}. " + " ".join(reasons))
+
+
+def deals_table(store: Store, side: str) -> pd.DataFrame:
+    rows = []
+    for deal_id in store.list_ids():
+        s = store.load(deal_id)
+        who = waiting_for(s)
+        rows.append({"Deal": deal_id, "Customer": s.scenario.customer_name, "Product": s.scenario.product_name,
+                     "Qty": s.scenario.qty, "Round": f"{s.round}/{s.max_rounds}", "Status": STATUS_TEXT.get(s.status, s.status),
+                     "Waiting for": f"{who[0]} ({who[1]})" if who else "-", "My seat": s.modes[side]})
+    return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------------- login
+
+def login_screen() -> None:
+    st.title("DealBridge")
+    st.caption("AI that checks profit and risk before a business deal is signed.")
+    with st.form("login"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        go = st.form_submit_button("Log in")
+    st.caption("Demo logins are saved in demo_users.txt next to the database, on the computer running this app.")
+    if go:
+        con = db.connect(DB_PATH)
         try:
-            with st.spinner("Thinking..."):
-                answer = ask(question)
-            st.write(answer)
-            with db() as con:
-                con.execute("INSERT INTO chats (question, answer) VALUES (?, ?)", (question, answer))
-        except Exception as e:  # show setup problems (e.g. missing key) clearly
-            st.error(str(e))
+            user = auth.authenticate(con, username, password, auth.THROTTLE)
+        except auth.TooManyAttempts as err:
+            st.error(str(err))
+            return
+        finally:
+            con.close()
+        if user is None:
+            st.error("Wrong username or password.")
+            return
+        st.session_state["user"] = {"username": user.username, "name": user.full_name, "role": user.role}
+        st.rerun()
 
-st.subheader("History")
-with db() as con:
-    rows = con.execute("SELECT created, question FROM chats ORDER BY id DESC LIMIT 5").fetchall()
-for created, q in rows:
-    st.write(f"{created} - {q}")
-if not rows:
-    st.write("Nothing yet.")
+
+# --------------------------------------------------------------------- my purchases
+
+def page_my_purchases(user: dict) -> None:
+    store, eng = get_store(DB_PATH), engine()
+    st.header("My purchases")
+    con = db.connect(DB_PATH)
+    customers = [dict(r) for r in con.execute("SELECT customer_id, name FROM customers ORDER BY name")]
+    products = [dict(r) for r in con.execute("SELECT product_id, name, list_price FROM products ORDER BY name")]
+    con.close()
+    with st.form("new_request"):
+        st.subheader("New purchase request")
+        company = st.selectbox("Buying company", customers, format_func=lambda r: r["name"])
+        product = st.selectbox("Product", products, format_func=lambda r: f"{r['name']} (list Rs {r['list_price']:,.0f})")
+        qty = st.number_input("Quantity", min_value=1, value=10, step=1)
+        budget = st.number_input("Your budget in rupees (private: the seller never sees it)", min_value=1000, value=500000, step=10000)
+        seat = st.radio("Who negotiates for you?", ["My AI negotiates", "I negotiate myself"], horizontal=True)
+        send = st.form_submit_button("Send request")
+    if send:
+        deal_id = eng.new_deal(company["customer_id"], product["product_id"], int(qty), float(budget),
+                               buyer_mode="human" if seat.startswith("I") else "ai", created_by=user["username"])
+        st.session_state["open_deal"] = deal_id
+        st.success(f"Request {deal_id} sent. Open the Negotiation room to follow it.")
+    st.subheader("All requests")
+    table = deals_table(store, "buyer")
+    st.dataframe(table, hide_index=True, width="stretch") if len(table) else st.info("No requests yet.")
+
+
+# ---------------------------------------------------------------------- seller desk
+
+def page_seller_desk(user: dict) -> None:
+    store, eng = get_store(DB_PATH), engine()
+    st.header("Seller desk")
+    table = deals_table(store, "seller")
+    if not len(table):
+        st.info("No requests yet. They appear here when a buyer sends one.")
+        return
+    st.dataframe(table, hide_index=True, width="stretch")
+    deal_id = st.selectbox("Deal", table["Deal"].tolist(), key="desk_deal")
+    s = store.load(deal_id)
+    sc = s.scenario
+    st.subheader("What-if calculator (your private figures)")
+    st.caption(f"{sc.qty} x {sc.product_name} for {sc.customer_name} (customer risk: {sc.customer_risk}). "
+               f"List price Rs {sc.list_price:,.0f}; your unit cost Rs {sc.unit_cost:,.0f}. Never shown to the buyer.")
+    incoming = incoming_offer(s, "seller")
+    base = incoming or None
+    c1, c2, c3, c4 = st.columns(4)
+    discount = c1.slider("Discount %", 0.0, 25.0, float(base.discount_percent) if base else 5.0, 0.5, key=f"d{deal_id}")
+    advance = c2.slider("Advance %", 0, 100, int(base.advance_percent) if base else 15, 5, key=f"a{deal_id}")
+    days = c3.slider("Payment days", 0, 120, int(base.payment_days) if base else 45, 5, key=f"p{deal_id}")
+    extras = c4.number_input("Free extras (Rs)", 0, 1_000_000, int(base.freebies_cost) if base else 0, 500, key=f"f{deal_id}")
+    w = whatif.seller_what_if(sc, discount, advance, days, extras)
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Profit margin", f"{w.margin_percent:.1f}%")
+    m2.metric("Profit", f"Rs {w.profit:,.0f}")
+    m3.metric("Cost of waiting for payment", f"Rs {w.waiting_cost:,.0f}")
+    m4.metric("Still unpaid after advance", f"Rs {w.unpaid:,.0f}")
+    health_box(w.health.color, w.health.reasons)
+    if w.closest and w.closest != w.offer:
+        o = w.closest
+        st.info(f"Closest allowed offer: {o.discount_percent:g}% discount, {o.advance_percent:g}% advance, "
+                f"{o.payment_days} days, free extras Rs {o.freebies_cost:,.0f} (margin {w.closest_margin:.1f}%).")
+    curve = pd.DataFrame(whatif.margin_curve(sc, advance, days, extras)).set_index("discount")
+    curve["10% minimum"] = 10.0
+    st.line_chart(curve[["margin", "10% minimum"]], y_label="margin %", x_label="discount %")
+    st.divider()
+    seat_controls(eng, s, user)
+
+
+def seat_controls(eng: Engine, s, user: dict) -> None:
+    """Take over / Let AI continue, for a negotiator's own side."""
+    side = auth.ROLE_SIDE[user["role"]]
+    if user["role"] not in ("salesperson", "procurement_officer") or s.outcome != "open":
+        return
+    mode = s.modes[side]
+    st.write(f"Your seat on this deal: **{'You negotiate' if mode == 'human' else 'Your AI negotiates'}**")
+    if mode == "ai" and st.button("Take over", key=f"take{s.deal_id}{side}"):
+        eng.set_mode(s.deal_id, user["role"], "human")
+        st.rerun()
+    if mode == "human" and st.button("Let AI continue", key=f"let{s.deal_id}{side}"):
+        eng.set_mode(s.deal_id, user["role"], "ai")
+        st.rerun()
+
+
+# ----------------------------------------------------------------- negotiation room
+
+def render_turn(t: dict, my_side: str) -> None:
+    name = {"seller": "Seller", "buyer": "Buyer"}[t["side"]]
+    who = {"ai": "AI", "human": "Person", "manager": "Manager"}[t["actor"]]
+    with st.chat_message("assistant" if t["side"] == "seller" else "user"):
+        st.markdown(f"**{name} ({who}), round {t['round']}: {t['action'].replace('_', ' ')}**")
+        if t["offer"]:
+            st.caption(terms(t["offer"]))
+        if t["message"]:
+            st.write(t["message"])
+        if t["side"] == my_side and t.get("cited_rules"):
+            st.caption("Rules relied on: " + ", ".join(t["cited_rules"]))
+        if t["side"] == my_side and t.get("used_fallback"):
+            st.caption("The safe fallback offer was used for this turn.")
+
+
+def human_move_form(eng: Engine, s, user: dict, side: str) -> None:
+    incoming = incoming_offer(s, side)
+    agent = eng._agent(s, side)
+    suggestion = agent.repair(incoming if incoming is not None else agent.fallback_base(None))
+    seed = suggestion or incoming
+    st.subheader("Your move")
+    if incoming is not None:
+        st.write("Their latest offer: " + terms(asdict(incoming)))
+    if suggestion is not None:
+        st.caption("Closest allowed offer: " + terms(asdict(suggestion)))
+    with st.form(f"move{s.deal_id}{side}"):
+        c1, c2, c3, c4 = st.columns(4)
+        d = c1.number_input("Discount %", 0.0, 99.0, float(seed.discount_percent) if seed else 5.0, 0.5)
+        a = c2.number_input("Advance %", 0.0, 100.0, float(seed.advance_percent) if seed else 0.0, 5.0)
+        n = c3.number_input("Payment days", 0, 365, int(seed.payment_days) if seed else 30, 5)
+        f = c4.number_input("Free extras (Rs)", 0.0, 10_000_000.0, float(seed.freebies_cost) if seed else 0.0, 500.0)
+        msg = st.text_input("Message to the other side (optional)")
+        b1, b2, b3 = st.columns(3)
+        send = b1.form_submit_button("Send offer")
+        accept = b2.form_submit_button("Accept their offer", disabled=incoming is None)
+        walk = b3.form_submit_button("Walk away")
+    move = None
+    if send:
+        move = {"action": "offer", "discount_percent": d, "advance_percent": a, "payment_days": n, "freebies_cost": f, "message": msg}
+    elif accept:
+        move = {"action": "accept", "message": msg}
+    elif walk:
+        move = {"action": "walk_away", "message": msg}
+    if move:
+        result = eng.submit_human(s.deal_id, user["role"], move)
+        if result.ok:
+            st.rerun()
+        for p in result.problems:
+            st.error(p)
+        if result.suggestion is not None:
+            st.info("Try the closest allowed offer: " + terms(asdict(result.suggestion)))
+
+
+def room_body(deal_id: int, user: dict, mode: str) -> None:
+    store, eng = get_store(DB_PATH), engine()
+    side = auth.ROLE_SIDE[user["role"]]
+    s = store.load(deal_id)
+    v = eng.view_for(s, side)
+    pub, priv = v["public"], v["private"]
+    st.subheader(f"Deal {deal_id}: {pub['qty']} x {pub['product']} for {pub['customer']}")
+    st.caption(f"List price Rs {pub['list_price']:,.0f} each | round {v['round']} of {v['max_rounds']} | "
+               f"{STATUS_TEXT.get(v['status'], v['status'])}")
+    chat, side_panel = st.columns([3, 1])
+    with side_panel:
+        st.markdown("**Private to your side**")
+        if side == "seller":
+            st.write(f"Your unit cost: Rs {priv['unit_cost']:,.0f}")
+            st.write(f"Customer risk: {priv['customer_risk']}")
+        else:
+            st.write(f"Your budget: Rs {priv['budget']:,.0f}")
+            st.write(f"Vendor risk: {priv['vendor_risk']}")
+        st.write(f"Seller seat: {v['modes']['seller']} | Buyer seat: {v['modes']['buyer']}")
+        for e in v["events"]:
+            st.caption(f"Round {e['round']}: {e['event'].replace('_', ' ')}")
+    with chat:
+        for t in v["turns"]:
+            render_turn(t, side)
+        who = waiting_for(s)
+        fast = who == ("human", side) and user["role"] in ("salesperson", "procurement_officer")
+        if (mode == "poll") == fast:  # the page needs a different refresh mode now
+            st.rerun()
+        if s.outcome == "open":
+            if who and who[0] == "ai":
+                if store.is_busy(deal_id):
+                    st.info(f"The {who[1]} AI is thinking...")
+                else:
+                    with st.spinner(f"The {who[1]} AI is thinking..."):
+                        try:
+                            eng.advance_ai(deal_id)
+                        except llm.QuotaExhausted:
+                            st.error("The AI's daily limit is used up. Take over to continue yourself, or try again later.")
+                            return
+                        except Exception as err:  # keep the page alive if the LLM is unreachable
+                            st.error(f"The AI could not answer ({type(err).__name__}). Take over, or try again.")
+                            return
+                    st.rerun()
+            elif who and who[0] == "manager":
+                st.info(f"Waiting for the {'Sales Manager' if who[1] == 'seller' else 'Finance Head'} to decide on a borderline offer.")
+            elif fast:
+                human_move_form(eng, s, user, side)
+            elif who:
+                st.info(f"Waiting for the {who[1]} to move.")
+            seat_controls(eng, s, user)
+        else:
+            final = v["final_offer"]
+            st.success(f"{STATUS_TEXT.get(v['status'], v['status'])}") if final else st.warning(STATUS_TEXT.get(v["status"], v["status"]))
+            if final:
+                st.write("Final terms: " + terms(final))
+            if v["approval"]:
+                health_box(v["approval"]["color"], v["approval"]["reasons"])
+            if v["explanation"]:
+                st.markdown("**Explain this deal**")
+                st.write(v["explanation"])
+
+
+def page_room(user: dict) -> None:
+    store = get_store(DB_PATH)
+    st.header("Negotiation room")
+    ids = store.list_ids()
+    if not ids:
+        st.info("No deals yet.")
+        return
+    default = st.session_state.get("open_deal")
+    deal_id = st.selectbox("Deal", ids, index=ids.index(default) if default in ids else 0, key="room_deal")
+    s = store.load(deal_id)
+    side = auth.ROLE_SIDE[user["role"]]
+    fast = waiting_for(s) == ("human", side) and user["role"] in ("salesperson", "procurement_officer")
+    mode = "still" if fast else "poll"  # do not refresh the page while you are typing your move
+    st.fragment(run_every=None if fast else POLL_SECONDS)(room_body)(deal_id, user, mode)
+
+
+# ----------------------------------------------------------------------- approvals
+
+def page_approvals(user: dict) -> None:
+    store, eng = get_store(DB_PATH), engine()
+    side = auth.ROLE_SIDE[user["role"]]
+    manager = "Sales Manager" if side == "seller" else "Finance Head"
+    st.header("Approvals")
+    st.caption(f"Deals waiting for the {manager}.")
+    found = False
+    for deal_id in store.list_ids():
+        s = store.load(deal_id)
+        v = eng.view_for(s, side)
+        waiting = None
+        if v["pending"]:
+            waiting = ("A borderline offer in a live negotiation", v["pending"]["explanation"], terms(v["pending"]["offer"]))
+        elif s.outcome == "accepted" and s.decisions.get(side, False) is None:
+            waiting = ("An agreed deal that needs your approval", v["explanation"], terms(v["final_offer"]))
+        if not waiting:
+            continue
+        found = True
+        with st.container(border=True):
+            st.markdown(f"**Deal {deal_id}: {v['public']['qty']} x {v['public']['product']} for {v['public']['customer']}**")
+            st.caption(waiting[0])
+            st.write(waiting[2])
+            st.write(waiting[1])
+            ok_col, no_col = st.columns(2)
+            if ok_col.button("Approve", key=f"ok{deal_id}"):
+                eng.manager_decide(deal_id, user["role"], True)
+                st.rerun()
+            if no_col.button("Reject", key=f"no{deal_id}"):
+                eng.manager_decide(deal_id, user["role"], False)
+                st.rerun()
+    if not found:
+        st.success("Nothing is waiting for you.")
+
+
+# --------------------------------------------------------------------------- main
+
+PAGE_FUNCS = {"My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
+              "Approvals": page_approvals}
+
+
+def main() -> None:
+    get_store(DB_PATH)
+    user = st.session_state.get("user")
+    if not user:
+        login_screen()
+        return
+    with st.sidebar:
+        st.markdown(f"**{user['name']}**")
+        st.caption(auth.ROLE_LABEL[user["role"]])
+        page = st.radio("Page", auth.ROLE_PAGES[user["role"]])
+        if st.button("Log out"):
+            st.session_state.clear()
+            st.rerun()
+    if not auth.can_open(user["role"], page):  # belt and braces: the menu already hides other pages
+        st.error("You do not have access to this page.")
+        return
+    PAGE_FUNCS[page](user)
+
+
+main()

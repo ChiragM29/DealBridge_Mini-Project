@@ -1,0 +1,167 @@
+"""Role-based login (A7).
+
+Four roles, each tied to one side of the table, each allowed only its own pages:
+  salesperson, sales_manager       -> seller side
+  procurement_officer, finance_head -> buyer side
+Passwords are stored as salted PBKDF2 hashes (never in plain text), and repeated wrong passwords lock the
+account for a short time.
+"""
+import hashlib
+import hmac
+import secrets
+import sqlite3
+import time
+from dataclasses import dataclass
+
+ROLES = ("salesperson", "sales_manager", "procurement_officer", "finance_head")
+ROLE_LABEL = {
+    "salesperson": "Salesperson",
+    "sales_manager": "Sales Manager",
+    "procurement_officer": "Procurement Officer",
+    "finance_head": "Finance Head",
+}
+ROLE_SIDE = {"salesperson": "seller", "sales_manager": "seller", "procurement_officer": "buyer", "finance_head": "buyer"}
+ROLE_PAGES = {
+    "salesperson": ("Seller desk", "Negotiation room"),
+    "sales_manager": ("Approvals", "Negotiation room"),
+    "procurement_officer": ("My purchases", "Negotiation room"),
+    "finance_head": ("Approvals", "Negotiation room"),
+}
+MANAGER_FOR_SIDE = {"seller": "sales_manager", "buyer": "finance_head"}
+ITERATIONS = 200_000
+MIN_PASSWORD_LENGTH = 8
+
+DEMO_USERS = (
+    ("sales", "Asha Rao", "salesperson"),
+    ("salesmgr", "Manoj Shetty", "sales_manager"),
+    ("procure", "Priya Nair", "procurement_officer"),
+    ("finance", "Rahul Gowda", "finance_head"),
+)
+
+
+class TooManyAttempts(Exception):
+    """Raised while an account is locked after repeated wrong passwords."""
+
+
+@dataclass(frozen=True)
+class User:
+    user_id: int
+    username: str
+    full_name: str
+    role: str
+
+    @property
+    def side(self) -> str:
+        return ROLE_SIDE[self.role]
+
+    @property
+    def label(self) -> str:
+        return ROLE_LABEL[self.role]
+
+    @property
+    def pages(self) -> tuple:
+        return ROLE_PAGES[self.role]
+
+
+# ------------------------------------------------------------------ passwords
+
+def hash_password(password: str, salt: bytes | None = None, iterations: int = ITERATIONS) -> str:
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf8"), salt, iterations)
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, iterations, salt_hex, digest_hex = stored.split("$")
+        if scheme != "pbkdf2_sha256":
+            return False
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf8"), bytes.fromhex(salt_hex), int(iterations))
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+_DUMMY_HASH = hash_password("not-a-real-password")
+
+
+# ------------------------------------------------------------------- lock-out
+
+class LoginThrottle:
+    """Locks a username for `lock_seconds` after `max_attempts` wrong passwords within `window_seconds`."""
+
+    def __init__(self, max_attempts: int = 5, window_seconds: float = 300, lock_seconds: float = 60, clock=time.time):
+        self.max_attempts, self.window, self.lock, self.clock = max_attempts, window_seconds, lock_seconds, clock
+        self._failures: dict[str, list[float]] = {}
+        self._locked_until: dict[str, float] = {}
+
+    def check(self, username: str) -> None:
+        until = self._locked_until.get(username.lower(), 0)
+        if self.clock() < until:
+            raise TooManyAttempts(f"Too many wrong passwords. Try again in {int(until - self.clock()) + 1} seconds.")
+
+    def failed(self, username: str) -> None:
+        key, now = username.lower(), self.clock()
+        recent = [t for t in self._failures.get(key, []) if now - t < self.window] + [now]
+        self._failures[key] = recent
+        if len(recent) >= self.max_attempts:
+            self._locked_until[key] = now + self.lock
+            self._failures[key] = []
+
+    def succeeded(self, username: str) -> None:
+        self._failures.pop(username.lower(), None)
+
+
+THROTTLE = LoginThrottle()
+
+
+# ---------------------------------------------------------------------- users
+
+def create_user(con: sqlite3.Connection, username: str, full_name: str, role: str, password: str) -> int:
+    if role not in ROLES:
+        raise ValueError(f"role must be one of {ROLES}")
+    username = username.strip()
+    if not username:
+        raise ValueError("username cannot be empty")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)",
+                      (username, full_name, role, hash_password(password)))
+    con.commit()
+    return cur.lastrowid
+
+
+def authenticate(con: sqlite3.Connection, username: str, password: str, throttle: LoginThrottle = THROTTLE) -> User | None:
+    """The User if the username and password match, otherwise None. Raises TooManyAttempts while locked."""
+    throttle.check(username)
+    row = con.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username.strip(),)).fetchone()
+    stored = row["password_hash"] if row else _DUMMY_HASH  # same work either way, so timing does not reveal valid names
+    ok = verify_password(password, stored) and row is not None
+    if not ok:
+        throttle.failed(username)
+        return None
+    throttle.succeeded(username)
+    return User(row["user_id"], row["username"], row["full_name"], row["role"])
+
+
+def get_user(con: sqlite3.Connection, username: str) -> User | None:
+    row = con.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
+    return User(row["user_id"], row["username"], row["full_name"], row["role"]) if row else None
+
+
+def can_open(role: str, page: str) -> bool:
+    return page in ROLE_PAGES.get(role, ())
+
+
+def seed_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -> list[str]:
+    """Create the four demo users with random passwords, once. The passwords go to out_path (git ignores it)."""
+    if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
+        return []
+    lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""]
+    for username, full_name, role in DEMO_USERS:
+        password = secrets.token_urlsafe(9)
+        create_user(con, username, full_name, role, password)
+        lines.append(f"{username:10} {password:14} {ROLE_LABEL[role]}")
+    with open(out_path, "w", encoding="utf8") as f:
+        f.write("\n".join(lines) + "\n")
+    return [u for u, _, _ in DEMO_USERS]

@@ -20,8 +20,8 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | Right rule in the top 3 for 80% of seller and 92% of buyer test questions; the agents' rule citations were real rule ids 100% of the time (126 citations) and came from the retrieved rules 97% of the time | 2 | Done |
 | C6 | Approval flow and "Explain this deal": safe deals auto-approved, borderline deals sent to a manager with an explanation, risky deals blocked with a safer offer suggested | `negotiate.py` | One test for each of the three outcomes | 3 | Done: one test for each outcome, plus manager escalation and final approval; a real run showed automatic approval with explanations |
 | C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Done: colour follows S8 to S10, tested on safe, borderline and risky deals |
-| C8 | What-if slider | `app.py` | Moving the slider changes the margin to the value `tools.py` gives | 4 | Not started |
-| C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | Not started |
+| C8 | What-if slider | `app.py` | Moving the sliders changes the margin to the value `tools.py` gives (tested against a hand calculation); health colour and the closest allowed offer update with it | 4 | Done: seller desk what-if calculator with a margin chart |
+| C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | In progress: the app runs from a shared database and the server answers on this computer's Wi-Fi address; the live demo on two laptops is still to be done |
 | C10 | Dashboard | `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Not started |
 | C11 | Smart reminders until payment | `reminders.py` | "Simulate 3 days later" creates a reminder; reminders stop when the deal closes | 11 | Not started |
 
@@ -35,7 +35,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | A4 | Quotation and deal-summary PDF | `pdfs.py` | PDF terms and numbers match the deal record | 12 | Not started |
 | A5 | Fairness meter | `scoring.py` | Value computed from both sides' distance to their ideal; unit-tested | 12 | Not started |
 | A6 | Kannada and Hindi explanations | `explain.py` | A fluent reader checks 10 explanations in each language | 12 | Not started |
-| A7 | Role-based login (salesperson, sales manager, procurement officer, finance head) | `auth.py` | Each of the four roles can open only its allowed pages (tests) | 4 | Not started |
+| A7 | Role-based login (salesperson, sales manager, procurement officer, finance head) | `auth.py` | Each of the four roles can open only its allowed pages (tests) | 4 | Done: 33 login tests and browser-style tests; each role sees only its own pages, passwords are salted hashes, repeated wrong passwords lock the account |
 
 ## Advanced AI and ML features (B)
 
@@ -116,6 +116,14 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Deals that cannot happen.** The seller's rules can demand more advance than the buyer's policy allows (S6 and S7 against B4), so a share of random deals have no agreement inside both policies. Of 12 unseen deals, 3 had none, and the agents correctly never agreed to those. `agreement_exists()` tells these cases apart from real failures.
 - **Interpretation of S9.** A deal that meets every rule but is for a high-risk customer is treated as borderline (the Sales Manager decides); the seller handbook now says so.
 - **Model.** `llama-3.3-70b-versatile` is no longer offered to this account; the default is `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the second model.
+
+## How the web app works (Step 4)
+
+- **Roles and pages:** Procurement Officer sees My purchases; Salesperson sees Seller desk; Sales Manager and Finance Head see Approvals; everyone sees the Negotiation room. Permissions are checked in the engine as well as in the menus.
+- **Privacy:** a side only ever receives its own private figures (seller: unit cost and customer risk; buyer: budget and vendor risk). This is enforced where the data is prepared and tested, not just hidden on screen.
+- **Two computers:** every browser talks to one server and one SQLite file, so a person on a second computer can negotiate against an AI, or against another person. Only one browser at a time runs an AI turn (a claim lock), and stale writes are refused.
+- **AI turns run while someone has the Negotiation room open.** There is no background worker yet; a deal nobody is looking at waits.
+- **Not yet done in the app:** the dashboard (C10), reminders (C11), the customer card (A3) and the PDF (A4) come in later steps.
 
 ## Numbers the report and slides promise
 

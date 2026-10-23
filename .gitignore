@@ -7,3 +7,6 @@ chroma_db/
 .pytest_cache/
 .streamlit/secrets.toml
 runs/
+demo_users.txt
+*.db-wal
+*.db-shm

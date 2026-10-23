@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 301 tests, no internet or API key needed
+pytest                                  # 400 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -105,3 +105,34 @@ python run_modes.py --mode ai-human --auto-human --provider ollama
 ```
 Or set `LLM_PROVIDER=ollama` in `.env`. A 7B local model is weaker than the cloud models, so expect more retries
 (the rule gate still blocks every bad offer). Always report which model produced a result.
+
+## Step 4: the web app
+
+| File | What it does |
+|---|---|
+| `app.py` | The Streamlit app: login, My purchases, Seller desk (what-if calculator), Negotiation room, Approvals |
+| `auth.py` | Role-based login (A7): four roles, salted password hashes, lock-out after repeated wrong passwords |
+| `session.py` | Negotiations kept in the database, one move at a time: AI turns, human moves, Take over, manager decisions, privacy filter |
+| `whatif.py` | The what-if calculators (C8) for the seller (margin, health, closest allowed offer) and the buyer (total against budget) |
+
+### Run it on one computer
+```powershell
+python -m streamlit run app.py
+```
+The first start creates `dealbridge.db` and four demo logins in `demo_users.txt` (random passwords, git-ignored):
+`sales` (Salesperson), `salesmgr` (Sales Manager), `procure` (Procurement Officer), `finance` (Finance Head).
+Open http://localhost:8501.
+
+### Two computers on the same Wi-Fi
+On the computer that runs the app:
+```powershell
+python -m streamlit run app.py --server.address 0.0.0.0
+```
+Allow Python through Windows Firewall when Windows asks (private networks only). Find this computer's address with
+`ipconfig` (the IPv4 address of the Wi-Fi adapter). On the other computer open `http://<that address>:8501` and log in
+with a different role. Anyone on the network can reach the login page, so stop the app when you are done.
+
+### Settings (in `.env`)
+`DEALBRIDGE_DB` database file (default `dealbridge.db`) | `RAG_EMBEDDINGS` hashing, neural, hybrid or auto |
+`DEALBRIDGE_LLM_EXPLANATIONS=0` uses the fixed explanation text instead of the LLM | `GROQ_MODEL_SELLER` and
+`GROQ_MODEL_BUYER` choose a model per side.
