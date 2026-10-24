@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 499 tests, no internet or API key needed
+pytest                                  # 538 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -204,3 +204,17 @@ Prophet is installed with `pip install -r requirements.txt`. Keep this project i
 
 The Sales Manager's login now shows a Dashboard page (restart the app to see it). The results, and what they do and do not show,
 are in `FEATURES.md` under "Unusual-deal detection results" and "Cash-flow forecast results".
+
+## Step 8: the models in the app (B1, B2, B7, B3)
+
+| File | What it does |
+|---|---|
+| `insights.py` | Trains the credit, price, unusual-deal and cash-forecast models from the seller's own history in the database and answers the pages' questions |
+| `app.py` | The Seller desk gets a "What the models say" section; approval cards, the room's private panel and the Dashboard show the models' views |
+
+Restart the app after pulling these changes (a running app keeps the old code), then:
+- log in as `sales` and open the Seller desk: credit risk with reasons, the best discount (try **Use these terms**), and whether the offer is unusual;
+- log in as `salesmgr` and open Dashboard: the cash forecast (change the date) and the unusual deals; Approvals shows the same views beside each offer to approve.
+
+The first seller page after a start takes a few seconds while the models train. The models only advise: the rules still decide what is allowed, and the
+buyer-side logins never see any of it. What is shown, and its limits, are in `FEATURES.md` under "Model advice in the app".

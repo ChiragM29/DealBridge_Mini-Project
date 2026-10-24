@@ -228,3 +228,14 @@ def test_the_dashboard_of_a_database_with_no_deals_explains_instead_of_failing(w
     infos = " ".join(e.value for e in at.info)
     assert not at.exception and "not enough payment history yet to make a forecast" in infos
     assert "needs at least 50 past deals" in infos and metrics_of(at)["Deals won"] == "0"
+
+
+def test_figures_for_an_offer_the_rules_forbid_are_labelled_as_for_comparison_only(web):
+    db_path, _ = web
+    engine_for(db_path).new_deal(customer_id=low_risk_customer_id(db_path), product_id=1, qty=10, budget=540000)
+    at = logged_in(web, "sales")
+    assert not any("do not allow that offer" in c.value for c in at.caption)  # the starting offer is allowed
+    by_label(at.slider, "Discount %").set_value(20.0)  # beyond the 12% maximum
+    at.run()
+    assert any("RED" in e.value for e in at.error)
+    assert any("The rules do not allow that offer, so those figures are for comparison only." in c.value for c in at.caption)

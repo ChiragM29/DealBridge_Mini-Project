@@ -206,7 +206,7 @@ def page_seller_desk(user: dict) -> None:
         o = w.closest
         st.info(f"Closest allowed offer: {o.discount_percent:g}% discount, {o.advance_percent:g}% advance, "
                 f"{o.payment_days} days, free extras Rs {o.freebies_cost:,.0f} (margin {w.closest_margin:.1f}%).")
-    model_advice(deal_id, sc, w.offer, (f"d{deal_id}", f"a{deal_id}", f"p{deal_id}"))
+    model_advice(deal_id, sc, w.offer, (f"d{deal_id}", f"a{deal_id}", f"p{deal_id}"), allowed=w.health.color != "red")
     curve = pd.DataFrame(whatif.margin_curve(sc, advance, days, extras)).set_index("discount")
     curve["10% minimum"] = 10.0
     st.line_chart(curve[["margin", "10% minimum"]], y_label="margin %", x_label="discount %")
@@ -219,7 +219,7 @@ def use_suggestion(keys: tuple, s: dict) -> None:
     st.session_state[keys[0]], st.session_state[keys[1]], st.session_state[keys[2]] = float(s["discount"]), int(s["advance"]), int(s["days"])
 
 
-def model_advice(deal_id: int, sc, offer: Offer, slider_keys: tuple) -> None:
+def model_advice(deal_id: int, sc, offer: Offer, slider_keys: tuple, allowed: bool = True) -> None:
     """B1 credit risk, B2 price suggestion and B7 unusual-offer check for the offer on the seller's screen."""
     ins = get_insights(DB_PATH)
     customer_id, size = ins.deal_customer(deal_id)
@@ -253,6 +253,8 @@ def model_advice(deal_id: int, sc, offer: Offer, slider_keys: tuple) -> None:
                            f"accepts, expected profit Rs {best['expected_profit']:,.0f}.")
                 st.button("Use these terms", key=f"use{deal_id}", on_click=use_suggestion, args=(slider_keys, best))
             st.caption(f"Your offer on the screen: about {100 * now['p_win']:.0f}% chance, expected profit Rs {now['expected_profit']:,.0f}.")
+            if not allowed:
+                st.caption("The rules do not allow that offer, so those figures are for comparison only.")
             if not now["in_range"]:
                 st.caption("Part of this offer is beyond anything in your past deals, so that chance is only a guess.")
             st.caption("Expected profit = the chance the customer accepts x the profit if they do.")
