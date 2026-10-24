@@ -8,3 +8,4 @@ chromadb>=1.0
 langgraph>=0.2
 xgboost>=3.4
 shap>=0.54
+prophet>=1.5
