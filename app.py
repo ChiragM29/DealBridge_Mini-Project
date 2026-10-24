@@ -21,8 +21,10 @@ import dashboard
 import db
 import llm
 import whatif
+from insights import Insights
 from rag import PolicyIndex, make_embedder
 from session import Engine, Store, incoming_offer, waiting_for
+from tools import Offer
 
 DB_PATH = os.getenv("DEALBRIDGE_DB", "dealbridge.db")
 POLL_SECONDS = 3
@@ -57,6 +59,12 @@ def get_engine(db_path: str, provider: str, embeddings: str) -> Engine:
                   buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None),
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
                   use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1")
+
+
+@st.cache_resource
+def get_insights(db_path: str) -> Insights:
+    """The models, trained once from the seller's own history. Only seller-side pages may show what they say."""
+    return Insights(db_path)
 
 
 def engine() -> Engine:
@@ -176,11 +184,65 @@ def page_seller_desk(user: dict) -> None:
         o = w.closest
         st.info(f"Closest allowed offer: {o.discount_percent:g}% discount, {o.advance_percent:g}% advance, "
                 f"{o.payment_days} days, free extras Rs {o.freebies_cost:,.0f} (margin {w.closest_margin:.1f}%).")
+    model_advice(deal_id, sc, w.offer, (f"d{deal_id}", f"a{deal_id}", f"p{deal_id}"))
     curve = pd.DataFrame(whatif.margin_curve(sc, advance, days, extras)).set_index("discount")
     curve["10% minimum"] = 10.0
     st.line_chart(curve[["margin", "10% minimum"]], y_label="margin %", x_label="discount %")
     st.divider()
     seat_controls(eng, s, user)
+
+
+def use_suggestion(keys: tuple, s: dict) -> None:
+    """Button callback: put the suggested terms on the what-if sliders."""
+    st.session_state[keys[0]], st.session_state[keys[1]], st.session_state[keys[2]] = float(s["discount"]), int(s["advance"]), int(s["days"])
+
+
+def model_advice(deal_id: int, sc, offer: Offer, slider_keys: tuple) -> None:
+    """B1 credit risk, B2 price suggestion and B7 unusual-offer check for the offer on the seller's screen."""
+    ins = get_insights(DB_PATH)
+    customer_id, size = ins.deal_customer(deal_id)
+    st.subheader("What the models say")
+    st.caption("Advice from models trained on your own past deals. The rules above still decide what is allowed.")
+    credit_col, price_col, odd_col = st.columns(3)
+    with credit_col:
+        st.markdown("**Will they pay on time?**")
+        v = ins.credit_view(customer_id)
+        if v is None:
+            st.info(ins.notes["credit"])
+        else:
+            st.metric(f"Chance of paying more than {v['late_days']} days late", f"{100 * v['p_late']:.0f}%")
+            st.caption(f"The model calls this {v['band']} risk; your file says {v['file_risk']}.")
+            if v["versus_file"] == "higher":
+                st.warning("The model is more worried than your file. Ask your Sales Manager before giving credit. "
+                           "The rules still use the risk level on file.")
+            st.write("Why: " + "; ".join(v["reasons"]) + ".")
+    with price_col:
+        st.markdown("**Which discount earns most?**")
+        p = ins.price_view(size, sc.customer_risk, sc.qty, sc.list_price, sc.unit_cost, offer)
+        if p is None:
+            st.info(ins.notes["price"])
+        else:
+            best, now = p["suggestion"], p["current"]
+            if best is None:
+                st.info("No suggestion: every allowed offer for this deal needs terms beyond your past deals, such as a bigger advance.")
+            else:
+                st.metric("Best discount on the usual terms", f"{best['discount']:g}%")
+                st.caption(f"With {best['advance']:g}% advance and {best['days']} days: about {100 * best['p_win']:.0f}% chance the customer "
+                           f"accepts, expected profit Rs {best['expected_profit']:,.0f}.")
+                st.button("Use these terms", key=f"use{deal_id}", on_click=use_suggestion, args=(slider_keys, best))
+            st.caption(f"Your offer on the screen: about {100 * now['p_win']:.0f}% chance, expected profit Rs {now['expected_profit']:,.0f}.")
+            if not now["in_range"]:
+                st.caption("Part of this offer is beyond anything in your past deals, so that chance is only a guess.")
+            st.caption("Expected profit = the chance the customer accepts x the profit if they do.")
+    with odd_col:
+        st.markdown("**Is this offer unusual?**")
+        check = ins.offer_check(customer_id, sc.qty, sc.list_price, sc.unit_cost, offer)
+        if check is None:
+            st.info(ins.notes["unusual"])
+        elif check["flagged"]:
+            st.warning("Unusual compared with your past deals: " + check["why"] + ".")
+        else:
+            st.success("Looks like your usual deals.")
 
 
 def seat_controls(eng: Engine, s, user: dict) -> None:
@@ -268,6 +330,10 @@ def room_body(deal_id: int, user: dict, mode: str) -> None:
         if side == "seller":
             st.write(f"Your unit cost: Rs {priv['unit_cost']:,.0f}")
             st.write(f"Customer risk: {priv['customer_risk']}")
+            ins = get_insights(DB_PATH)
+            credit = ins.credit_view(ins.deal_customer(deal_id)[0])
+            if credit is not None:
+                st.write(f"Late-payment chance (model): {100 * credit['p_late']:.0f}%")
         else:
             st.write(f"Your budget: Rs {priv['budget']:,.0f}")
             st.write(f"Vendor risk: {priv['vendor_risk']}")
@@ -336,6 +402,21 @@ def page_room(user: dict) -> None:
 
 # ----------------------------------------------------------------------- approvals
 
+def manager_advice(deal_id: int, sc, offer: Offer) -> None:
+    """What the models say about the offer a Sales Manager is asked to approve (seller side only)."""
+    ins = get_insights(DB_PATH)
+    customer_id, _ = ins.deal_customer(deal_id)
+    credit = ins.credit_view(customer_id)
+    if credit is not None:
+        st.caption(f"Customer payment risk (model): about {100 * credit['p_late']:.0f}% chance of paying more than "
+                   f"{credit['late_days']} days late; your file says {credit['file_risk']}.")
+    check = ins.offer_check(customer_id, sc.qty, sc.list_price, sc.unit_cost, offer)
+    if check is not None and check["flagged"]:
+        st.warning("Unusual compared with your past deals: " + check["why"] + ".")
+    elif check is not None:
+        st.caption("This offer looks like your usual deals.")
+
+
 def page_approvals(user: dict) -> None:
     store, eng = get_store(DB_PATH), engine()
     side = auth.ROLE_SIDE[user["role"]]
@@ -359,6 +440,8 @@ def page_approvals(user: dict) -> None:
             st.caption(waiting[0])
             st.write(waiting[2])
             st.write(waiting[1])
+            if side == "seller":
+                manager_advice(deal_id, s.scenario, Offer(**(v["pending"]["offer"] if v["pending"] else v["final_offer"])))
             ok_col, no_col = st.columns(2)
             if ok_col.button("Approve", key=f"ok{deal_id}"):
                 eng.manager_decide(deal_id, user["role"], True)
