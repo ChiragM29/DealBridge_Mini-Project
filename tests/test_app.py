@@ -371,3 +371,58 @@ def test_pages_with_every_kind_of_deal_print_no_streamlit_internals(web, usernam
             at.run()
             assert not at.exception and not internals(at), f"{username} on {page!r}, deal choice {i}"
             deals = [e for e in at.selectbox if getattr(e, "label", None) == "Deal"]
+
+
+# ------------------------------------------------------------------------ dashboard
+
+def metrics_of(at):
+    return {m.label: m.value for m in at.metric}
+
+
+def test_the_dashboard_is_for_the_sales_manager_only(web):
+    for username in ("sales", "procure", "finance"):
+        assert "Dashboard" not in logged_in(web, username).sidebar.radio[0].options, username
+    assert "Dashboard" in logged_in(web, "salesmgr").sidebar.radio[0].options
+
+
+def test_the_dashboard_numbers_match_the_database(web):
+    db_path, _ = web
+    at = goto(logged_in(web, "salesmgr"), "Dashboard")
+    assert not at.exception and at.header[0].value == "Dashboard"
+    con = db.connect(db_path)
+    try:
+        one = lambda sql: con.execute(sql).fetchone()[0]
+        won, lost = one("SELECT COUNT(*) FROM deals WHERE status = 'won'"), one("SELECT COUNT(*) FROM deals WHERE status = 'lost'")
+        margin = one("SELECT AVG(margin_percent) FROM deals WHERE status = 'won'")
+        value = one("SELECT SUM(qty * list_price * (1 - discount_percent / 100.0)) FROM deals WHERE status = 'won'")
+    finally:
+        con.close()
+    m = metrics_of(at)
+    assert m["Deals won"] == str(won) and m["Deals lost"] == str(lost) and m["In progress"] == "0"
+    assert m["Win rate"] == f"{100 * won / (won + lost):.1f}%" and m["Average margin (won deals)"] == f"{margin:.1f}%"
+    assert value > 10_000_000 and m["Value of won deals"] == f"Rs {value / 10_000_000:.2f} Cr"  # crore: it must fit on a card
+    assert m["Pending payments"] == "Rs 0" and m["Overdue"] == "Rs 0"
+    assert any("No payments are pending" in e.value for e in at.success)
+
+
+def test_a_deal_in_progress_and_a_finished_deal_move_the_numbers(web):
+    db_path, _ = web
+    before = metrics_of(goto(logged_in(web, "salesmgr"), "Dashboard"))
+    engine, low = engine_for(db_path), low_risk_customer_id(db_path)
+    engine.new_deal(customer_id=low, product_id=1, qty=3, budget=170000)  # left waiting
+    finished = engine.new_deal(customer_id=low, product_id=1, qty=10, budget=540000)
+    while engine.advance_ai(finished) is not None:
+        pass
+    s = Store(db_path).load(finished)
+    assert s.status == "approved_automatically"
+    at = goto(logged_in(web, "salesmgr"), "Dashboard")
+    after = metrics_of(at)
+    assert not at.exception
+    assert after["Deals won"] == str(int(before["Deals won"]) + 1) and after["Deals lost"] == before["Deals lost"]
+    assert after["In progress"] == "1"
+    o = s.final_offer
+    balance = 10 * 60000 * (1 - o.discount_percent / 100) * (1 - o.advance_percent / 100)  # the advance is already received
+    assert 100_000 <= balance < 10_000_000 and after["Pending payments"] == f"Rs {balance / 100_000:.2f} L"
+    table = at.dataframe[0].value
+    assert table["Deal"].tolist() == [finished] and table["Balance (Rs)"].tolist() == [round(balance)]
+    assert after["Overdue"] == "Rs 0"  # created today, so nothing is late yet

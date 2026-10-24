@@ -22,7 +22,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | C7 | Green / Yellow / Red deal health score (green = safe, yellow = borderline, red = risky, per policy S8 to S10) | `scoring.py` | Colour matches the policy rules on a set of test deals | 3 | Done: colour follows S8 to S10, tested on safe, borderline and risky deals |
 | C8 | What-if slider | `app.py` | Moving the sliders changes the margin to the value `tools.py` gives (tested against a hand calculation); health colour and the closest allowed offer update with it | 4 | Done: seller desk what-if calculator with a margin chart |
 | C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | In progress: the app runs from a shared database and the server answers on this computer's Wi-Fi address; the live demo on two laptops is still to be done |
-| C10 | Dashboard | `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Not started |
+| C10 | Dashboard | `dashboard.py`, `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Done: `dashboard.py` and the Sales Manager's Dashboard page; numbers tested against plain SQL; seen working in a real browser |
 | C11 | Smart reminders until payment | `reminders.py` | "Simulate 3 days later" creates a reminder; reminders stop when the deal closes | 11 | Not started |
 
 ## Everyday-use features (A)
@@ -43,11 +43,11 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 |---|---|---|---|---|---|
 | B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Done in code: 20 tests and the comparison in the results section below; not shown in the app yet (Step 8 and the customer card A3) |
 | B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done in code: 22 tests and the results below; the suggested price is not shown in the app yet (Step 8) |
-| B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Not started |
+| B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Done in code: 15 tests and the results below; not shown in the app yet (Step 8) |
 | B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
 | B5 | Contract clause checker | `contracts.py` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Not started |
 | B6 | OCR for scanned quotes (PaddleOCR) | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Not started |
-| B7 | Unusual deal detection (Isolation Forest) | `ml/anomaly.py` | Planted strange deals are flagged; false-alarm rate reported | 7 | Not started |
+| B7 | Unusual deal detection (Isolation Forest plus an extreme-value check) | `ml/anomaly.py` | Planted strange deals are flagged; false-alarm rate reported | 7 | Done in code: 18 tests and the results below; flagged deals are not shown in the app yet (Step 8) |
 | B8 | Negotiation memory | `memory.py` | Simulated past negotiations are generated in week 9; those of the same customer are retrieved and shown to the agent | 10 | Not started |
 | B9 | Security test suite | `security_tests.py` | 30 or more prompt-injection attacks run; block rate reported | 13 | Not started |
 
@@ -99,7 +99,7 @@ Each tool was installed in a clean Python 3.12 environment on Windows and given 
 
 | Tool | Result | Note for the build |
 |---|---|---|
-| Prophet | Works: fitted and forecast 13 weeks | Harmless warning about plotly |
+| Prophet | Works: fitted and forecast 13 weeks. Also installed in the project environment on 24 October 2026 (Python 3.12) | Harmless warning about plotly. Its longest file path in this project folder is 220 characters, 40 under the Windows limit of 260: do not move the project into a longer folder path |
 | XGBoost and SHAP | Works: trained a model and produced SHAP values | |
 | ChromaDB | Works: stored and queried a document | Its default embedding model downloads on first use; pass explicit embeddings or allow the download |
 | PaddleOCR 3.7 | Works only with `enable_mkldnn=False`; the default crashes on CPU | Read a clean test image correctly. Not yet tested on scanned or photographed quotes |
@@ -125,7 +125,8 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Privacy:** a side only ever receives its own private figures (seller: unit cost and customer risk; buyer: budget and vendor risk). This is enforced where the data is prepared and tested, not just hidden on screen.
 - **Two computers:** every browser talks to one server and one SQLite file, so a person on a second computer can negotiate against an AI, or against another person. Only one browser at a time runs an AI turn (a claim lock), and stale writes are refused.
 - **AI turns run while someone has the Negotiation room open.** There is no background worker yet; a deal nobody is looking at waits.
-- **Not yet done in the app:** the dashboard (C10), reminders (C11), the customer card (A3) and the PDF (A4) come in later steps.
+- **Dashboard (C10, Step 7):** a page for the Sales Manager only, because the deals table is the seller's own history and includes margins. Won, lost and in-progress deals, win rate, average margin of won deals, their value, pending payments, overdue payments and a won-and-lost-by-month chart, all read straight from the database. A won deal counts as *pending* until a payment delay is recorded for it; its advance is counted as already received, so only the balance is pending; it is *overdue* once its due date (created plus payment days) has passed. Money is shown in lakh and crore so it fits on a card.
+- **Not yet done in the app:** reminders (C11), the customer card (A3), the PDF (A4), and showing the credit score, price suggestion, unusual-deal flags and cash forecast on the pages (Step 8).
 - **Checked in a real browser (24 October 2026).** On one computer: login, a purchase request, an AI-against-AI negotiation with the real language model, automatic approval and the explanation all worked, and the buyer saw only their own private figures. The check also found two display faults that the automated tests had missed: Streamlit printed its own help text under an empty requests table and under the final status banner. Both are fixed, and tests now guard against them. The two-laptop demo (C9) is still to be done.
 
 ## Credit-model results (Step 5)
@@ -236,6 +237,87 @@ What this does and does not show:
   customer), but no past deal looks like it. The what-if calculator (C8) still shows the closest allowed offer for
   those deals. In the comparison above these deals are left out for every method (163 of 2,000).
 - The model-against-LLM comparison for E2 is still to be added in week 14.
+
+## Unusual-deal detection results (Step 7)
+
+Produced by `python eval_anomaly.py`. The simulated history has no real fraud or typing mistakes in it, so strange deals
+are planted: each is an ordinary deal with one thing changed (an order far bigger than the biggest usual for that size of
+customer, a list price typed too high, or discount, credit period and free extras all far beyond anything seen). The test
+uses 10 fresh simulated histories of 500 deals; for each, 500 fresh ordinary deals (to count false alarms) and 40 planted
+deals of each kind. The detector never sees which are planted.
+
+Two checks flag a deal: an Isolation Forest, and an extreme-value check (any one number more than 8 robust standard
+deviations from the usual). Each alone is shown, then both together, which is what the app will use.
+
+Ordinary deals flagged by mistake: forest alone 4.1% (± 0.7%), extreme-value check alone 3.4% (± 1.0%), both
+together 5.7% (± 1.2%), so about one ordinary deal in 18 would be sent for a look.
+
+| Kind of strange deal | Forest alone | Extreme check alone | Both together | Ranking quality (AUC) forest / extreme | Rule checker already blocks | Get past rules and detector |
+|---|---|---|---|---|---|---|
+| order 2x the biggest usual | 27% | 18% | **30%** | 0.83 / 0.94 | 74% | 21% |
+| order 5x the biggest usual | 68% | 100% | **100%** | 0.94 / 0.99 | 79% | 0% |
+| list price typed 1.5x too high | 15% | 5% | **16%** | 0.82 / 0.92 | 62% | 34% |
+| list price typed 5x too high | 51% | 100% | **100%** | 0.93 / 0.98 | 74% | 0% |
+| heavy concessions (mild) | 98% | 2% | **98%** | 0.99 / 0.89 | 100% | 0% |
+| heavy concessions (strong) | 99% | 12% | **99%** | 0.99 / 0.96 | 100% | 0% |
+
+Average over the six kinds: forest 60%, extreme-value check 39%,
+both together 74%. 9% of the planted deals get past both the rule checker and the detector.
+
+What this does and does not show:
+- **The two checks are good at different things.** A single wildly wrong number (an order 5 times too big, a price typed 5 times
+  too high) is caught every time by the extreme-value check and only half the time by the forest. Several numbers being off
+  together (heavy concessions) is caught by the forest and mostly missed by the extreme-value check. That is why the app uses both.
+- **Mild mistakes are hard.** An order only twice the biggest usual is flagged 30% of the time, a price typed 1.5 times
+  too high 16%. Flagging more of them would also flag more ordinary deals.
+- **The rule checker already blocks most of these deals** (62% to 100%), because a bigger order or a higher price also
+  raises the unpaid amount (S7) and heavy concessions break S2 and S4. The detector's added value is the rest: the strange
+  deals that are still allowed. It is a second opinion, not a replacement for the rules.
+- **The simulated data cannot show the forest's main strength.** Its columns are independent, so there are no unusual
+  *combinations* of normal-looking numbers to find. Real deal data would have correlations; results on it would differ.
+- The extreme-value limit of 8 and the use of every deal for every tree were chosen on separate simulated histories (seeds 100
+  to 109); the table above is from fresh ones (300 to 309).
+
+## Cash-flow forecast results (Step 7)
+
+Produced by `python eval_cashflow.py` (about three minutes). On each of 10 fresh simulated histories (500 deals, 50
+customers), forecasts of the money arriving in the next 30, 60 and 90 days (4, 9 and 13 whole weeks) are made from 8 past dates
+(every 4 weeks), using only what was known on each date, and compared with what really arrived: 80 forecasts for each
+period. Error is the absolute percentage error of the total (MAPE), shown as the average with the spread across the 10 histories.
+
+Money counts when it arrives: the advance on the day the deal is created, the balance `payment_days + days_late` days later.
+Deals already won and still unpaid account for 78%, 64% and 53% of the money that arrives in the next 30, 60
+and 90 days, which is what makes the forecast possible.
+
+| Forecast | 30 days | 60 days | 90 days |
+|---|---|---|---|
+| Same as the previous period | 56% ± 24% | 35% ± 7% | 28% ± 9% |
+| 26-week average, repeated | 45% ± 11% | 33% ± 9% | 30% ± 11% |
+| Prophet alone (no trend) | 42% ± 10% | 29% ± 6% | 23% ± 8% |
+| Open deals only | 23% ± 5% | 34% ± 4% | 46% ± 4% |
+| 26-week average + open deals | 20% ± 4% | 19% ± 6% | 21% ± 8% |
+| **Prophet + open deals (the app)** | 18% ± 7% | 16% ± 3% | 15% ± 5% |
+| Prophet with its default trend + open deals | 26% ± 8% | 25% ± 10% | 29% ± 13% |
+
+The app's forecast had a smaller error than "same as the previous period" in 9, 10 and 10 of the 10 histories (30, 60, 90 days),
+than the 26-week average in 10, 10, 10, than Prophet alone in 10, 10, 10, and than the 26-week average plus open deals in
+7, 8, 8. Compared with "same as the previous period" its error is -68%, -55% and -47%.
+
+One example on the project's own 500 deals, forecast made on 29 September 2025 (Rs lakh): 205.2, 353.5 and 486.2
+against 216.1, 343.4 and 469.7 that arrived (errors 5%, 3% and 4%). One example, not a measurement.
+
+What this does and does not show:
+- **The gain comes mostly from the open deals.** A plain 26-week average plus the open-deal correction already cuts the error
+  to 20%, 19% and 21%, against 56%, 35% and 28% for "same as the previous period". Prophet then takes a few more points off
+  (18%, 16%, 15%); its own contribution is real but small.
+- **Prophet is used with no trend.** With Prophet's default trend the error is 26%, 25% and 29%, worse than the plain average plus
+  open deals, because the simulated sales have no trend to learn and a fitted one only adds noise. This choice was made on separate
+  histories (seeds 100 to 109). The simulated sales also have no seasons, so Prophet's seasonality could not be shown to help.
+- **Open deals alone are not enough for longer periods:** their error is 23%, 34% and 46%, because money from deals not yet won matters more the further ahead you look.
+- **Real payments are less predictable.** In the simulated data a customer's delays are drawn close to its own average (spread of about
+  4 days), so the open-deal correction works better here than it would on real payments. Real errors would be larger.
+- The 80 forecasts overlap in time and are not independent; the spread across the 10 histories is the honest measure of uncertainty.
+- The forecast is for money arriving, not profit, and counts only deals that have been won.
 
 ## Numbers the report and slides promise
 

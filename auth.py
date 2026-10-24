@@ -23,7 +23,7 @@ ROLE_LABEL = {
 ROLE_SIDE = {"salesperson": "seller", "sales_manager": "seller", "procurement_officer": "buyer", "finance_head": "buyer"}
 ROLE_PAGES = {
     "salesperson": ("Seller desk", "Negotiation room"),
-    "sales_manager": ("Approvals", "Negotiation room"),
+    "sales_manager": ("Approvals", "Dashboard", "Negotiation room"),
     "procurement_officer": ("My purchases", "Negotiation room"),
     "finance_head": ("Approvals", "Negotiation room"),
 }

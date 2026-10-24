@@ -7,14 +7,17 @@ Let other computers join:   streamlit run app.py --server.address 0.0.0.0
 Four roles, each with its own pages (see auth.py):
   Procurement Officer -> My purchases      Salesperson   -> Seller desk (with the what-if calculator)
   Finance Head, Sales Manager -> Approvals          Everyone -> Negotiation room
+  Sales Manager also -> Dashboard (the seller's own deal history, which includes margins)
 """
 import os
 from dataclasses import asdict
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 import auth
+import dashboard
 import db
 import llm
 import whatif
@@ -367,10 +370,54 @@ def page_approvals(user: dict) -> None:
         st.success("Nothing is waiting for you.")
 
 
+# --------------------------------------------------------------------------- dashboard
+
+def page_dashboard(user: dict) -> None:
+    st.header("Dashboard")
+    st.caption("Your own deal history, read straight from the database. It includes your margins, so only the Sales "
+               "Manager sees this page.")
+    con = db.connect(DB_PATH)
+    try:
+        k, monthly, pending = dashboard.kpis(con), dashboard.monthly_outcomes(con), dashboard.pending_payments(con)
+    finally:
+        con.close()
+    a, b, c, d = st.columns(4)
+    a.metric("Deals won", k["won"])
+    b.metric("Deals lost", k["lost"])
+    c.metric("Win rate", "-" if k["win_rate"] is None else f"{100 * k['win_rate']:.1f}%")
+    d.metric("In progress", k["in_progress"])
+    e, f = st.columns(2)  # two across, so that amounts such as "Rs 38.89 Cr" always fit
+    e.metric("Average margin (won deals)", "-" if k["avg_margin"] is None else f"{k['avg_margin']:.1f}%")
+    f.metric("Value of won deals", dashboard.money(k["revenue_won"]))
+    g, h = st.columns(2)
+    g.metric("Pending payments", dashboard.money(k["pending_amount"]))
+    h.metric("Overdue", dashboard.money(k["overdue_amount"]))
+    st.caption(f"{k['pending_count']} won deals are waiting for their balance and {k['overdue_count']} of them are past "
+               "the due date. Advances are counted as already received.")
+    if k["avg_days_late"] is not None:
+        st.caption(f"Paid deals arrived {k['avg_days_late']:.1f} days after the due date on average.")
+    st.subheader("Deals won and lost by month")
+    if len(monthly):
+        long = monthly.reset_index().melt("month", var_name="outcome", value_name="deals")
+        # not interactive: Streamlit's built-in bar chart zooms when the mouse wheel is used over it, which hijacks scrolling
+        chart = alt.Chart(long).mark_bar().encode(
+            x=alt.X("month:N", title=None), y=alt.Y("deals:Q", title="deals"),
+            color=alt.Color("outcome:N", title=None, scale=alt.Scale(domain=["won", "lost"])),
+            order=alt.Order("outcome:N", sort="descending"))
+        st.altair_chart(chart, width="stretch")
+    else:
+        st.info("No finished deals yet.")
+    st.subheader("Payments still to arrive")
+    if len(pending):
+        st.dataframe(pending, hide_index=True, width="stretch")
+    else:
+        st.success("No payments are pending.")
+
+
 # --------------------------------------------------------------------------- main
 
 PAGE_FUNCS = {"My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
-              "Approvals": page_approvals}
+              "Approvals": page_approvals, "Dashboard": page_dashboard}
 
 
 def main() -> None:

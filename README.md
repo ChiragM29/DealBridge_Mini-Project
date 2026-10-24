@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 451 tests, no internet or API key needed
+pytest                                  # 499 tests, no internet or API key needed
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -183,3 +183,24 @@ print(pick.offer, pick.p_win, pick.expected_profit)
 
 Only offers the seller policy allows are ever considered. The measured gain is small; see "Pricing-model results
 (Step 6)" in `FEATURES.md` for the numbers and what they do and do not show.
+
+## Step 7: unusual deals, cash-flow forecast and the dashboard (B7, B3, C10)
+
+| File | What it does |
+|---|---|
+| `ml/anomaly.py` | Isolation Forest plus an extreme-value check that flags unusual deals and says why in plain words |
+| `eval_anomaly.py` | Plants strange deals in simulated histories and measures what is caught and how often ordinary deals are flagged |
+| `ml/cashflow.py` | Forecasts the money arriving in the next 30, 60 and 90 days: Prophet's usual level, corrected by the won-but-unpaid deals |
+| `eval_cashflow.py` | Compares that forecast with "same as before" forecasts on simulated histories (about three minutes) |
+| `dashboard.py` | The numbers behind the Sales Manager's Dashboard page, read straight from the database |
+
+```powershell
+python eval_anomaly.py       # about half a minute; saves runs/step7_anomaly_<time>.json
+python eval_cashflow.py      # about two minutes; saves runs/step7_cashflow_<time>.json
+```
+
+Prophet is installed with `pip install -r requirements.txt`. Keep this project in a short folder path: Prophet's deepest file is
+220 characters long here, and Windows stops at 260 unless long paths are switched on.
+
+The Sales Manager's login now shows a Dashboard page (restart the app to see it). The results, and what they do and do not show,
+are in `FEATURES.md` under "Unusual-deal detection results" and "Cash-flow forecast results".

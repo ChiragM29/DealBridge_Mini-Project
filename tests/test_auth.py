@@ -134,13 +134,15 @@ def test_locking_one_user_does_not_lock_another(con):
 def test_every_role_has_exactly_its_own_pages():
     assert auth.ROLE_PAGES["salesperson"] == ("Seller desk", "Negotiation room")
     assert auth.ROLE_PAGES["procurement_officer"] == ("My purchases", "Negotiation room")
-    assert auth.ROLE_PAGES["sales_manager"] == auth.ROLE_PAGES["finance_head"] == ("Approvals", "Negotiation room")
+    assert auth.ROLE_PAGES["finance_head"] == ("Approvals", "Negotiation room")
+    assert auth.ROLE_PAGES["sales_manager"] == ("Approvals", "Dashboard", "Negotiation room")  # the seller's margins: managers only
 
 
 @pytest.mark.parametrize("role, page, allowed", [
     ("salesperson", "Seller desk", True), ("salesperson", "My purchases", False), ("salesperson", "Approvals", False),
     ("procurement_officer", "Seller desk", False), ("procurement_officer", "My purchases", True),
-    ("sales_manager", "Approvals", True), ("sales_manager", "Seller desk", False),
+    ("sales_manager", "Approvals", True), ("sales_manager", "Seller desk", False), ("sales_manager", "Dashboard", True),
+    ("finance_head", "Dashboard", False), ("salesperson", "Dashboard", False), ("procurement_officer", "Dashboard", False),
     ("finance_head", "Approvals", True), ("finance_head", "My purchases", False),
     ("hacker", "Approvals", False),
 ])
