@@ -133,7 +133,10 @@ def page_my_purchases(user: dict) -> None:
         st.success(f"Request {deal_id} sent. Open the Negotiation room to follow it.")
     st.subheader("All requests")
     table = deals_table(store, "buyer")
-    st.dataframe(table, hide_index=True, width="stretch") if len(table) else st.info("No requests yet.")
+    if len(table):
+        st.dataframe(table, hide_index=True, width="stretch")
+    else:
+        st.info("No requests yet.")
 
 
 # ---------------------------------------------------------------------- seller desk
@@ -299,9 +302,12 @@ def room_body(deal_id: int, user: dict, mode: str) -> None:
             seat_controls(eng, s, user)
         else:
             final = v["final_offer"]
-            st.success(f"{STATUS_TEXT.get(v['status'], v['status'])}") if final else st.warning(STATUS_TEXT.get(v["status"], v["status"]))
+            status_text = STATUS_TEXT.get(v["status"], v["status"])
             if final:
+                st.success(status_text)
                 st.write("Final terms: " + terms(final))
+            else:
+                st.warning(status_text)
             if v["approval"]:
                 health_box(v["approval"]["color"], v["approval"]["reasons"])
             if v["explanation"]:

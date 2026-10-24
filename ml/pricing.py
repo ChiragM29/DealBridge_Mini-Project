@@ -21,14 +21,16 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
 import tools
 from generate_data import QTY_RANGE, generate, win_probability
-from ml.credit import make_folds
+from ml.validation import make_folds
 from rules import SellerPolicy, check_seller_offer, repair_seller_offer
 from tools import Offer
 
 WIN_FEATURES = ("discount_percent", "payment_days", "advance_percent", "size_small", "size_medium")
 
 # The offers tried when looking for the best price: whole-number discounts up to the policy maximum, and these
-# payment days and advances. Free extras are not offered because the model has nothing to say about them.
+# payment days and advances. They stay inside the range of the past deals (advance up to 30%), so the model is never
+# asked about an offer unlike anything it has seen. Free extras are not offered because the model has nothing to
+# say about them.
 GRID_DAYS = (0, 15, 30, 45, 60)
 GRID_ADVANCE = (0, 10, 15, 20, 30)
 
@@ -79,13 +81,18 @@ class Pick:
 
 def feasible_offers(qty: int, list_price: float, unit_cost: float, customer_risk: str,
                     policy: SellerPolicy = SellerPolicy()) -> list[Offer]:
-    """Every offer on the grid that breaks no seller rule (checked by the rule checker, not by the model)."""
+    """Every offer on the grid that breaks no seller rule (checked by the rule checker, not by the model).
+
+    The advance the policy requires for this customer is added to the grid when it lies inside the range of past deals.
+    """
+    required = policy.required_advance_percent.get(customer_risk)
+    advances = sorted({*GRID_ADVANCE, required} if required is not None and required <= max(GRID_ADVANCE) else GRID_ADVANCE)
     offers = []
     for discount in range(int(policy.max_discount_percent) + 1):
         for days in GRID_DAYS:
             if days > policy.max_payment_days:
                 continue
-            for advance in GRID_ADVANCE:
+            for advance in advances:
                 offer = Offer(qty, list_price, float(discount), float(advance), days, 0.0)
                 if not check_seller_offer(offer, unit_cost, customer_risk, policy):
                     offers.append(offer)
@@ -147,6 +154,9 @@ class WinModel:
     def recommend(self, qty: int, list_price: float, unit_cost: float, customer_risk: str, size: str,
                   policy: SellerPolicy = SellerPolicy(), discount_only: bool = True) -> Pick | None:
         """The allowed offer with the best expected profit, or None when no allowed offer exists.
+
+        None also means that every allowed offer needs terms outside the range of the past deals (for example a very
+        large order that needs an advance above 30% to stay under the credit limit); the model does not guess there.
 
         With discount_only (the default) the payment period and advance stay at the usual terms and only the discount
         is chosen. Letting the model also choose payment days and advance only pays off with a long history of deals
@@ -236,8 +246,8 @@ def compare_pricing(history_seeds, n_deals: int = 500, n_customers: int = 50, n_
     offer is scored by its TRUE expected profit (true chance of acceptance x profit), so the model's own
     probabilities never mark its own homework. "oracle" picks with the true probabilities: the best possible.
     Methods: fixed (8%, 30 days), model_discount (model picks the discount only), model_all (model picks
-    discount, payment days and advance). All use only offers the seller policy allows. Deals where the policy
-    allows no offer on the usual terms are skipped for every method.
+    discount, payment days and advance). All use only offers the seller policy allows, inside the range of the past
+    deals. Deals with no such offer on the usual terms are skipped for every method.
     """
     rate = policy.cost_of_capital_percent
     rows, shapes, skipped = [], {m: [] for m in METHODS}, 0

@@ -1,5 +1,4 @@
 """Drives the real Streamlit app like a user would, with a scripted fake LLM (no internet, no API key)."""
-import re
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,7 @@ import auth
 import db
 import llm
 from auth import LoginThrottle
-from session import Engine, Store, waiting_for
+from session import Engine, Store
 from tests.fakes import StubIndex, reply, scenario
 from tools import Offer
 
@@ -97,6 +96,14 @@ def low_risk_customer_index(db_path):
     finally:
         con.close()
     return next(i for i, r in enumerate(rows) if r["risk_level"] == "low")
+
+
+def low_risk_customer_id(db_path):
+    con = db.connect(db_path)
+    try:
+        return con.execute("SELECT customer_id FROM customers WHERE risk_level = 'low' ORDER BY customer_id").fetchone()[0]
+    finally:
+        con.close()
 
 
 def engine_for(db_path):
@@ -313,3 +320,54 @@ def test_a_borderline_offer_shows_up_for_the_sales_manager_and_can_be_approved(w
     at.run()
     s = store.load(deal_id)
     assert s.status == "approved_by_manager" and s.final_offer.discount_percent == 13
+
+
+# -------------------------------------------- nothing unexpected is printed on a page
+
+def internals(at):
+    """Streamlit prints an object's documentation when a bare expression, such as a one-line `st.a() if x else st.b()`,
+    stands on a line of its own. AppTest reports that as a 'help_info' element."""
+    return at.get("help_info")
+
+
+def test_no_line_of_app_py_leaves_a_bare_expression_for_streamlit_to_print():
+    import ast
+    tree = ast.parse(Path(APP).read_text(encoding="utf8"))
+    bare = [node.lineno for node in ast.walk(tree)
+            if isinstance(node, ast.Expr) and not isinstance(node.value, ast.Call)
+            and not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str))]
+    assert bare == [], f"bare expressions on lines {bare}: write them as if/else statements"
+
+
+@pytest.mark.parametrize("username", ["sales", "salesmgr", "procure", "finance"])
+def test_empty_pages_print_no_streamlit_internals(web, username):
+    at = logged_in(web, username)
+    for page in list(at.sidebar.radio[0].options):
+        goto(at, page)
+        assert not at.exception and not internals(at), f"{username} on {page!r}"
+
+
+@pytest.mark.parametrize("username", ["sales", "salesmgr", "procure", "finance"])
+def test_pages_with_every_kind_of_deal_print_no_streamlit_internals(web, username):
+    db_path, _ = web
+    store, engine = Store(db_path), engine_for(db_path)
+    low = low_risk_customer_id(db_path)
+    ended = engine.new_deal(customer_id=low, product_id=1, qty=10, budget=540000)  # AI against AI, agreed
+    while engine.advance_ai(ended) is not None:
+        pass
+    walked = store.create(scenario(), 1, 1, {"seller": "ai", "buyer": "human"}, "t")  # the person walks away
+    engine.advance_ai(walked)
+    assert engine.submit_human(walked, "procurement_officer", {"action": "walk_away", "message": ""}).ok
+    finished_yellow_deal(db_path)  # agreed, waiting for a manager
+    engine.new_deal(customer_id=2, product_id=2, qty=5, budget=300000)  # still open
+    assert store.load(ended).final_offer and not store.load(walked).final_offer  # both kinds of ending are covered
+    at = logged_in(web, username)
+    for page in list(at.sidebar.radio[0].options):
+        goto(at, page)
+        assert not at.exception and not internals(at), f"{username} on {page!r}"
+        deals = [e for e in at.selectbox if getattr(e, "label", None) == "Deal"]
+        for i in range(len(deals[0].options) if deals else 0):
+            deals[0].select_index(i)
+            at.run()
+            assert not at.exception and not internals(at), f"{username} on {page!r}, deal choice {i}"
+            deals = [e for e in at.selectbox if getattr(e, "label", None) == "Deal"]
