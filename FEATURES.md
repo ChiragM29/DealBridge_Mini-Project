@@ -7,6 +7,8 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
+**Last sync: 25 October 2026 (Steps 0 to 8).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged.
+
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
 ## Core system
