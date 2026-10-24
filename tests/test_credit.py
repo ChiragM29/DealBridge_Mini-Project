@@ -197,3 +197,13 @@ def test_sector_matters_less_than_the_real_drivers(sim):
     importance = CreditModel(CUSTOMER_COLUMNS).fit(X, y).importance(X)
     for driver in ("gst_filing_regularity", "late_payments_12m", "legal_cases"):
         assert importance["sector"] < importance[driver]
+
+
+def test_won_deals_with_no_payment_recorded_are_not_counted_as_on_time(sim_data=None):
+    customers, _, deals = generate()
+    live = deals.copy()
+    unpaid = live[live["status"] == "won"].head(20).index
+    live.loc[unpaid, "days_late"] = np.nan  # as in the live app: won, payment not recorded yet
+    X, y, groups = customer_training_frame(customers, live)
+    X0, y0, _ = customer_training_frame(customers, deals)
+    assert len(X) == len(X0) - 20 and len(y) == len(groups) == len(X)

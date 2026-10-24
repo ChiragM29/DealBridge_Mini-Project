@@ -223,3 +223,13 @@ def test_importing_the_pricing_model_does_not_load_shap_or_xgboost():
     code = "import sys, ml.pricing; sys.exit(1 if {'shap', 'xgboost'} & set(sys.modules) else 0)"
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT)
     assert result.returncode == 0, result.stderr
+
+
+def test_deals_still_open_have_no_outcome_and_are_not_used_to_learn_acceptance(data):
+    customers, deals = data
+    live = deals.copy()
+    live.loc[live.index[:12], "status"] = "negotiating"
+    live.loc[live.index[12:20], "status"] = "open"
+    X, y, groups = win_training_frame(customers, live)
+    X0, _, _ = win_training_frame(customers, deals)
+    assert len(X) == len(X0) - 20 and len(y) == len(groups) == len(X)

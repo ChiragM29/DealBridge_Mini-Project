@@ -41,11 +41,13 @@ FIXED_DAYS = 30
 # ------------------------------------------------------------------- data
 
 def win_training_frame(customers: pd.DataFrame, deals: pd.DataFrame):
-    """One row per past deal (won or lost): the offer terms and customer size, and 1 if the customer accepted.
+    """One row per past deal that ended (won or lost): the offer terms and customer size, and 1 if the customer accepted.
+
+    Deals still open or being negotiated are left out: they have no outcome yet.
 
     Also returns the customer id of each row so that evaluation can keep a customer on one side of a split.
     """
-    d = deals.merge(customers[["customer_id", "size"]], on="customer_id")
+    d = deals[deals["status"].isin(["won", "lost"])].merge(customers[["customer_id", "size"]], on="customer_id")
     X = pd.DataFrame({
         "discount_percent": d["discount_percent"].astype(float),
         "payment_days": d["payment_days"].astype(float),

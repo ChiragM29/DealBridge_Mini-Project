@@ -233,11 +233,14 @@ CUSTOMER_LABELS = {
 
 
 def customer_training_frame(customers: pd.DataFrame, deals: pd.DataFrame):
-    """One row per won deal: the customer's details, and 1 if that deal was paid more than LATE_DAYS late.
+    """One row per won deal that has been paid: the customer's details, and 1 if it was paid more than LATE_DAYS late.
+
+    A won deal with no payment recorded yet is left out: its outcome is not known, and counting it as on time would
+    teach the model that customers pay promptly.
 
     Also returns the customer id of each row, so that evaluation can keep a customer on one side of a split.
     """
-    won = deals[deals["status"] == "won"].merge(customers, on="customer_id")
+    won = deals[(deals["status"] == "won") & deals["days_late"].notna()].merge(customers, on="customer_id")
     X = won[CUSTOMER_COLUMNS.all].reset_index(drop=True)
     y = (won["days_late"] > LATE_DAYS).astype(int).reset_index(drop=True)
     return X, y, won["customer_id"].to_numpy()
