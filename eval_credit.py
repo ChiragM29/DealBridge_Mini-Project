@@ -13,8 +13,7 @@ import pandas as pd
 
 from generate_data import generate
 from ml.credit import (CUSTOMER_COLUMNS, CUSTOMER_LABELS, CreditModel, compare_models, customer_training_frame,
-                       describe, format_comparison, load_german_credit, risk_band)
-from ml.validation import make_folds
+                       describe, format_comparison, load_german_credit, make_folds, risk_band)
 
 SEED = 42
 out = {"seed": SEED}

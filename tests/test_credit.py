@@ -5,8 +5,7 @@ import pytest
 from generate_data import generate
 from ml.credit import (CUSTOMER_COLUMNS, GERMAN_SENSITIVE, LATE_DAYS, Columns, CreditModel, Reason, best_f1_threshold,
                        compare_models, customer_training_frame, describe, format_comparison, load_german_credit,
-                       risk_band, score_customers, train_customer_model)
-from ml.validation import make_folds
+                       make_folds, risk_band, score_customers, train_customer_model)
 
 COLUMNS = Columns(numeric=("signal", "noise"), categorical=("colour",))
 

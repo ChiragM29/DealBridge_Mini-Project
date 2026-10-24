@@ -20,12 +20,10 @@ import shap
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, roc_auc_score
-from sklearn.model_selection import cross_val_predict
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
-
-from ml.validation import make_folds
 
 GERMAN_PATH = Path("data/external/german_credit.csv")
 # Sex-linked and nationality-linked columns. A credit model should not judge people on these, so they are dropped.
@@ -71,6 +69,13 @@ def make_logistic(columns: Columns, seed: int = 42) -> Pipeline:
 
 
 # --------------------------------------------------------------- evaluation
+
+def make_folds(X, y, groups, n_splits: int, seed: int):
+    """Train/test index pairs. With groups (for example customers), no group is on both sides of a split."""
+    if groups is None:
+        return list(StratifiedKFold(n_splits, shuffle=True, random_state=seed).split(X, y))
+    return list(StratifiedGroupKFold(n_splits, shuffle=True, random_state=seed).split(X, y, groups))
+
 
 def best_f1_threshold(y, p) -> float:
     """The probability cut-off that gives the best F1 on the given labels."""

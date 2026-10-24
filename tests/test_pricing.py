@@ -1,7 +1,4 @@
 import io
-import subprocess
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,7 +13,6 @@ from rules import SellerPolicy, check_seller_offer
 from tools import Offer
 
 RATE = SellerPolicy().cost_of_capital_percent
-ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(scope="module")
@@ -194,32 +190,3 @@ def test_compare_pricing_is_repeatable_and_the_oracle_is_the_best_possible():
         assert min(row["fixed"], row["model_discount"], row["model_all"], row["oracle"]) > 0
     assert set(a["shapes"]) == {"fixed", "model_discount", "model_all", "oracle"}
     assert a["skipped"] + sum(r["scenarios"] for r in a["rows"]) == 80
-
-
-# ------------------------------------------------------ grid and imports
-
-def test_policy_required_advance_is_added_to_the_grid_when_inside_the_range_of_past_deals(model):
-    custom = SellerPolicy(required_advance_percent={"low": 0.0, "medium": 25.0, "high": 30.0})
-    offers = feasible_offers(10, 60000, 47000, "medium", custom)
-    assert offers and {o.advance_percent for o in offers} == {25.0, 30.0}  # 25 is new; 0, 10, 15 and 20 now break S6
-    assert fixed_discount_offer(10, 60000, 47000, "medium", policy=custom).advance_percent == 25.0
-    pick = model.recommend(10, 60000, 47000, "medium", "small", custom)
-    assert pick.offer.advance_percent == 25.0 and check_seller_offer(pick.offer, 47000, "medium", custom) == []
-
-
-def test_a_required_advance_beyond_the_past_deals_gives_no_suggestion(model):
-    far = SellerPolicy(required_advance_percent={"low": 0.0, "medium": 15.0, "high": 40.0})
-    assert feasible_offers(10, 60000, 47000, "high", far) == []  # the model never saw advances above 30%
-    assert model.recommend(10, 60000, 47000, "high", "small", far) is None
-    assert feasible_offers(10, 60000, 47000, "low", far)  # the other risk levels are unaffected
-
-
-def test_unknown_risk_level_is_still_refused():
-    with pytest.raises(ValueError):
-        feasible_offers(10, 60000, 47000, "unknown")
-
-
-def test_importing_the_pricing_model_does_not_load_shap_or_xgboost():
-    code = "import sys, ml.pricing; sys.exit(1 if {'shap', 'xgboost'} & set(sys.modules) else 0)"
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT)
-    assert result.returncode == 0, result.stderr

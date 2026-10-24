@@ -4,7 +4,8 @@ import pytest
 
 import rules
 import tools
-from rules import check_buyer_offer, check_seller_offer, repair_buyer_offer, repair_seller_offer
+from rules import (BuyerPolicy, SellerPolicy, check_buyer_offer, check_seller_offer, repair_buyer_offer,
+                   repair_seller_offer)
 from tools import Offer
 
 COST = 47000
