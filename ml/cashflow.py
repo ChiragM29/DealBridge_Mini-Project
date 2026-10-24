@@ -141,6 +141,8 @@ class CashflowForecaster:
         return self._cache[origin]
 
     def fit(self, deals: pd.DataFrame, customers: pd.DataFrame, origin: pd.Timestamp) -> "CashflowForecaster":
+        if deals.empty:
+            raise ValueError("there are no deals yet, so there is no payment history")
         origin = pd.Timestamp(origin)
         self.origin = origin
         self.start = first_monday(deals["created"])

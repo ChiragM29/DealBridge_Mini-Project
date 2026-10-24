@@ -191,3 +191,8 @@ def test_the_comparison_covers_every_method_and_horizon_and_is_repeatable():
         for horizon, _ in HORIZONS:
             assert 0 <= row["mape"][method][horizon] < 5
     assert all(0 < v < 1.5 for v in row["known_share"].values())
+
+
+def test_an_empty_deals_table_is_refused_with_a_clear_message():
+    with pytest.raises(ValueError, match="no deals"):
+        CashflowForecaster().fit(DEALS.iloc[0:0], CUSTOMERS, pd.Timestamp("2025-01-06"))

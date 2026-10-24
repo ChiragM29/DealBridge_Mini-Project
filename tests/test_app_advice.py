@@ -1,4 +1,7 @@
 """The seller's model advice on the web pages (B1 credit, B2 price, B7 unusual offers), and that the buyer never sees it."""
+from datetime import date
+
+import dashboard
 import db
 from humans import move_from_offer
 from insights import Insights
@@ -138,3 +141,90 @@ def test_the_sellers_private_panel_in_the_room_shows_the_late_payment_chance_and
         f"Late-payment chance (model): {100 * chance:.0f}%" in str(e.value) for e in seller.markdown)
     buyer = goto(logged_in(web, "procure"), "Negotiation room")
     assert "Late-payment chance" not in page_text(buyer)
+
+
+# ------------------------------------------------------------ the dashboard's forecast and unusual deals
+
+def dashboard_page(web):
+    return goto(logged_in(web, "salesmgr"), "Dashboard")
+
+
+def table_with(at, column):
+    found = [d.value for d in at.dataframe if column in d.value.columns]
+    assert found, f"no table with a {column!r} column"
+    return found[0]
+
+
+def test_the_dashboard_shows_the_cash_forecast_and_what_really_arrived(web):
+    db_path, _ = web
+    ins = Insights(db_path)
+    at = dashboard_page(web)
+    assert not at.exception and "Money expected in the next 30, 60 and 90 days" in page_text(at)
+    chosen = ins.default_forecast_date()
+    assert at.date_input[0].value == chosen and chosen == date(2025, 9, 29)  # the history ends in December 2025
+    f = ins.cash_forecast(chosen)
+    m = metrics_of(at)
+    for period in ("30 days", "60 days", "90 days"):
+        assert m[f"Next {period}"] == dashboard.money(f["totals"][period])
+    t = table_with(at, "What arrived")
+    assert t["Period"].tolist() == ["30 days", "60 days", "90 days"]
+    assert t["What arrived"].tolist() == [dashboard.money(f["actual"][p]) for p in ("30 days", "60 days", "90 days")]
+    assert all(e.endswith("%") for e in t["Error"])
+    assert "history of past deals ends" not in " ".join(e.value for e in at.info)
+
+
+def test_choosing_another_date_changes_the_forecast(web):
+    db_path, _ = web
+    at = dashboard_page(web)
+    before = metrics_of(at)["Next 30 days"]
+    at.date_input[0].set_value(date(2025, 6, 30))
+    at.run()
+    expected = dashboard.money(Insights(db_path).cash_forecast(date(2025, 6, 30))["totals"]["30 days"])
+    assert not at.exception and metrics_of(at)["Next 30 days"] == expected and expected != before
+    assert any("Made on Monday 30 June 2025" in c.value for c in at.caption)
+
+
+def test_a_forecast_made_long_after_the_history_ends_warns_that_it_looks_low(web):
+    at = dashboard_page(web)
+    at.date_input[0].set_value(date.today())
+    at.run()
+    assert not at.exception
+    assert any("history of past deals ends on 31 December 2025" in e.value for e in at.info)
+    assert not any(t.columns.tolist() == ["Period", "Forecast", "What arrived", "Error"] for t in [d.value for d in at.dataframe])
+
+
+def test_a_won_deal_waiting_to_be_paid_feeds_the_forecast_on_the_dashboard(web):
+    db_path, _ = web
+    ins = Insights(db_path)
+    deal_id = engine_for(db_path).new_deal(customer_id=low_risk_customer_id(db_path), product_id=1, qty=10, budget=540000)
+    con = db.connect(db_path)
+    con.execute("UPDATE deals SET status='won', discount_percent=5, advance_percent=0, payment_days=30 WHERE deal_id=?", (deal_id,))
+    con.commit()
+    con.close()
+    at = dashboard_page(web)
+    at.date_input[0].set_value(date.today())
+    at.run()
+    assert not at.exception
+    assert any(f"{dashboard.money(10 * 60000 * 0.95)} of the next 13 weeks" in c.value for c in at.caption)
+    assert ins.cash_forecast()["open_deals"] == 10 * 60000 * 0.95
+
+
+def test_the_unusual_deals_table_is_the_models_list(web):
+    db_path, _ = web
+    at = dashboard_page(web)
+    t = table_with(at, "Unusualness")
+    expected = Insights(db_path).unusual_deals(10)
+    assert t["Deal"].tolist() == expected["Deal"].tolist() and (t["Why"] != "").all()
+    assert any("The rule checker is separate" in c.value for c in at.caption)
+
+
+def test_the_dashboard_of_a_database_with_no_deals_explains_instead_of_failing(web):
+    db_path, _ = web
+    con = db.connect(db_path)
+    con.execute("DELETE FROM deals")
+    con.commit()
+    con.close()
+    at = dashboard_page(web)
+    infos = " ".join(e.value for e in at.info)
+    assert not at.exception and "not enough payment history yet to make a forecast" in infos
+    assert "needs at least 50 past deals" in infos and metrics_of(at)["Deals won"] == "0"

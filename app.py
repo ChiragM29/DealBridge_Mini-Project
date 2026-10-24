@@ -11,6 +11,7 @@ Four roles, each with its own pages (see auth.py):
 """
 import os
 from dataclasses import asdict
+from datetime import date
 
 import altair as alt
 import pandas as pd
@@ -59,6 +60,27 @@ def get_engine(db_path: str, provider: str, embeddings: str) -> Engine:
                   buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None),
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
                   use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1")
+
+
+def db_signature(db_path: str) -> tuple:
+    """A few numbers that change whenever the deals change, so cached forecasts are recomputed when they should be."""
+    con = db.connect(db_path)
+    try:
+        return tuple(con.execute(
+            "SELECT COUNT(*), COALESCE(MAX(deal_id), 0), COALESCE(SUM(status = 'won'), 0), "
+            "COALESCE(SUM(status = 'won' AND days_late IS NULL), 0), COALESCE(SUM(discount_percent), 0) FROM deals").fetchone())
+    finally:
+        con.close()
+
+
+@st.cache_data(show_spinner="Working out the forecast...")
+def cached_forecast(db_path: str, as_of: str, signature: tuple) -> dict:
+    return get_insights(db_path).cash_forecast(date.fromisoformat(as_of))
+
+
+@st.cache_data(show_spinner=False)
+def cached_unusual(db_path: str, signature: tuple):
+    return get_insights(db_path).unusual_deals(10)
 
 
 @st.cache_resource
@@ -495,6 +517,56 @@ def page_dashboard(user: dict) -> None:
         st.dataframe(pending, hide_index=True, width="stretch")
     else:
         st.success("No payments are pending.")
+    cash_outlook()
+    unusual_deals_table()
+
+
+def cash_outlook() -> None:
+    """B3: money expected in the next 30, 60 and 90 days, from a date the manager can change."""
+    st.subheader("Money expected in the next 30, 60 and 90 days")
+    ins, today = get_insights(DB_PATH), date.today()
+    earliest = ins.earliest_forecast_date()
+    if earliest is None or earliest > today:
+        st.info("There is not enough payment history yet to make a forecast.")
+        return
+    as_of = st.date_input("Forecast made on", value=min(max(ins.default_forecast_date(), earliest), today),
+                          min_value=earliest, max_value=today, key="cash_as_of")
+    f = cached_forecast(DB_PATH, as_of.isoformat(), db_signature(DB_PATH))
+    if not f["ok"]:
+        st.info("No forecast for this date: " + f["reason"] + ".")
+        return
+    st.caption(f"Made on Monday {f['origin']:%d %B %Y}, the first Monday on or after the date you chose, using only what was known then. "
+               "It is Prophet's usual weekly level, corrected by the won deals still waiting to be paid.")
+    for column, period in zip(st.columns(3), ("30 days", "60 days", "90 days")):
+        column.metric(f"Next {period}", dashboard.money(f["totals"][period]))
+    if "actual" in f:
+        rows = [{"Period": p, "Forecast": dashboard.money(f["totals"][p]), "What arrived": dashboard.money(f["actual"][p]),
+                 "Error": f"{abs(f['totals'][p] - f['actual'][p]) / f['actual'][p]:.0%}"} for p in f["totals"]]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    st.caption(f"{dashboard.money(f['open_deals'])} of the next 13 weeks' money comes from deals already won and waiting to be paid.")
+    if f["history_ends"] is not None and (f["origin"].date() - f["history_ends"]).days > 60:
+        st.info(f"Your history of past deals ends on {f['history_ends']:%d %B %Y}. A forecast made after that assumes no new sales "
+                "since then, so it looks low. Choose an earlier date to see how the forecast compares with what arrived.")
+    weekly = f["weekly"]
+    data = pd.DataFrame({"week": weekly.index, "total": weekly["forecast"] / 1e5, "won": weekly["open_deals"] / 1e5})
+    bars = alt.Chart(data).mark_bar().encode(x=alt.X("week:T", title="week starting"), y=alt.Y("total:Q", title="Rs lakh a week"))
+    line = alt.Chart(data).mark_line(point=True, color="#ff9900").encode(x="week:T", y="won:Q")
+    st.altair_chart(bars + line, width="stretch")  # bars: expected in total; orange line: of which from deals already won
+    st.caption("Bars: expected each week. Orange line: the part that comes from deals already won.")
+
+
+def unusual_deals_table() -> None:
+    """B7: the strangest deals on the books, with the reason each one was flagged."""
+    st.subheader("Unusual deals")
+    odd = cached_unusual(DB_PATH, db_signature(DB_PATH))
+    if odd is None:
+        st.info(get_insights(DB_PATH).notes["unusual"])
+    elif odd.empty:
+        st.success("No deals look unusual.")
+    else:
+        st.caption("The strangest deals on your books compared with the rest, past deals and deals won in the app. "
+                   "The rule checker is separate and still blocks what the policy does not allow.")
+        st.dataframe(odd, hide_index=True, width="stretch")
 
 
 # --------------------------------------------------------------------------- main

@@ -164,7 +164,23 @@ class Insights:
             out["actual"] = actual_totals(deals, origin)
         return out
 
-    def earliest_forecast_date(self) -> date:
-        """The first date from which there is enough payment history to forecast."""
+    def default_forecast_date(self) -> date:
+        """Today when the history is up to date. When the history of deals ended long ago (as the sample data does), the
+        latest date whose next 90 days the history still covers, so the forecast can be checked against what arrived."""
+        _, deals, negotiated = self._load()
+        past = deals[~deals["deal_id"].isin(negotiated)]
+        if past.empty:
+            return date.today()
+        ends = pd.to_datetime(past["created"]).max()
+        if (pd.Timestamp(date.today()) - ends).days <= 60:
+            return date.today()
+        start = first_monday(deals["created"])
+        last_week = int((ends - start).days // 7)
+        return max((start + pd.Timedelta(weeks=last_week - WEEKS)).date(), self.earliest_forecast_date())
+
+    def earliest_forecast_date(self) -> date | None:
+        """The first date from which there is enough payment history to forecast (None when there are no deals)."""
         _, deals, _ = self._load()
+        if deals.empty:
+            return None
         return (first_monday(deals["created"]) + pd.Timedelta(weeks=WARM_UP_WEEKS + MIN_TRAINING_WEEKS)).date()

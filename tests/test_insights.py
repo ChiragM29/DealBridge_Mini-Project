@@ -228,3 +228,24 @@ def test_a_forecast_from_today_has_no_actuals_yet_and_counts_unpaid_won_deals(tm
     after = ins.cash_forecast()
     assert after["open_deals"] == pytest.approx(10 * 60000 * 0.95)  # won, unpaid, expected within 13 weeks
     assert after["totals"]["90 days"] > before["totals"]["90 days"]
+
+
+def test_the_default_forecast_date_is_inside_a_stale_history_and_today_for_a_current_one(seeded, tmp_path):
+    _, ins = seeded
+    assert ins.default_forecast_date() == date(2025, 9, 29)  # the sample history ends on 31 December 2025
+    assert ins.default_forecast_date() >= ins.earliest_forecast_date()
+    path = make_db(tmp_path)
+    con = db.connect(path)
+    newest = pd.to_datetime(con.execute("SELECT MAX(created) FROM deals").fetchone()[0])
+    shift = (pd.Timestamp(date.today()) - newest).days - 5  # make the newest past deal five days old
+    con.execute("UPDATE deals SET created = date(created, ?)", (f"+{shift} days",))
+    con.commit()
+    con.close()
+    assert Insights(path).default_forecast_date() == date.today()
+
+
+def test_with_no_deals_at_all_there_is_no_forecast_and_no_crash(tmp_path):
+    ins = Insights(make_db(tmp_path, "nodeals.db", seed=False))
+    assert ins.earliest_forecast_date() is None and ins.default_forecast_date() == date.today()
+    f = ins.cash_forecast()
+    assert f["ok"] is False and "no deals" in f["reason"] and f["history_ends"] is None
