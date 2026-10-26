@@ -1,0 +1,84 @@
+{
+ "vendor": "Malnad Infotech",
+ "layout": "ledger",
+ "qty": 56,
+ "list_price": 35500.0,
+ "items": [
+  {
+   "description": "Network switch 24 port",
+   "qty": 56,
+   "list_price": 35500.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 1828960.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 4600.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 3800.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": true,
+ "advance_percent": 20.0,
+ "payment_days": 45,
+ "years": null,
+ "headline_total": 1837360.0,
+ "true_total": 1837360.0,
+ "seed": 314,
+ "spec": {
+  "seed": 314,
+  "layout": "ledger",
+  "vendor": "Malnad Infotech",
+  "address": "No. 65, Vijayanagar 2nd Stage, Mysuru 570026",
+  "number": "Q-9114",
+  "date": "22/08/2026",
+  "items": [
+   [
+    "Network switch 24 port",
+    56,
+    35500.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Fitting-out",
+    "amount": 4600.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   },
+   {
+    "category": "delivery",
+    "label": "Carriage inwards",
+    "amount": 3800.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": true,
+  "advance_percent": 20.0,
+  "payment_days": 45,
+  "years": 1,
+  "money": "indian",
+  "currency": "₹",
+  "font": "tahoma",
+  "variant": 72
+ }
+}

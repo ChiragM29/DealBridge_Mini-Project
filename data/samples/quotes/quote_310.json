@@ -1,0 +1,84 @@
+{
+ "vendor": "Mysuru Digital Hub",
+ "layout": "table",
+ "qty": 32,
+ "list_price": 30500.0,
+ "items": [
+  {
+   "description": "Desktop computer i5",
+   "qty": 32,
+   "list_price": 30500.0
+  }
+ ],
+ "discount_percent": 12.0,
+ "net_subtotal": 858880.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 8900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 3900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": true,
+ "advance_percent": 20.0,
+ "payment_days": 45,
+ "years": null,
+ "headline_total": 867780.0,
+ "true_total": 871680.0,
+ "seed": 310,
+ "spec": {
+  "seed": 310,
+  "layout": "table",
+  "vendor": "Mysuru Digital Hub",
+  "address": "No. 51, Ashoka Road, Mysuru 570010",
+  "number": "Q-6125",
+  "date": "14/12/2026",
+  "items": [
+   [
+    "Desktop computer i5",
+    32,
+    30500.0
+   ]
+  ],
+  "discount_percent": 12.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "On-site installation",
+    "amount": 8900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 4
+   },
+   {
+    "category": "delivery",
+    "label": "Freight & transport",
+    "amount": 3900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": true,
+  "advance_percent": 20.0,
+  "payment_days": 45,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "verdana",
+  "variant": 906
+ }
+}

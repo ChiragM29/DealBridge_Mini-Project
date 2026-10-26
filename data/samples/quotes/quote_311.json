@@ -1,0 +1,100 @@
+{
+ "vendor": "Vijaya Office Mart",
+ "layout": "letter",
+ "qty": 10,
+ "list_price": 10500.0,
+ "items": [
+  {
+   "description": "Wi-Fi 6 access point",
+   "qty": 10,
+   "list_price": 10500.0
+  }
+ ],
+ "discount_percent": 6.0,
+ "net_subtotal": 98700.0,
+ "fees": [
+  {
+   "category": "setup",
+   "amount": 3700.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "training",
+   "amount": 5000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 3000.0,
+   "recurring": true,
+   "billing": "monthly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 10.0,
+ "payment_days": 15,
+ "years": 1,
+ "headline_total": 169212.0,
+ "true_total": 169212.0,
+ "seed": 311,
+ "spec": {
+  "seed": 311,
+  "layout": "letter",
+  "vendor": "Vijaya Office Mart",
+  "address": "No. 76, Vijayanagar 2nd Stage, Mysuru 570014",
+  "number": "Q-4715",
+  "date": "15/01/2026",
+  "items": [
+   [
+    "Wi-Fi 6 access point",
+    10,
+    10500.0
+   ]
+  ],
+  "discount_percent": 6.0,
+  "fees": [
+   {
+    "category": "setup",
+    "label": "Configuration charges",
+    "amount": 3700.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   },
+   {
+    "category": "training",
+    "label": "User training",
+    "amount": 5000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 3
+   },
+   {
+    "category": "support",
+    "label": "Technical support",
+    "amount": 3000.0,
+    "recurring": true,
+    "billing": "monthly",
+    "hidden": false,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 10.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "western",
+  "currency": "₹",
+  "font": "segoeui",
+  "variant": 545
+ }
+}

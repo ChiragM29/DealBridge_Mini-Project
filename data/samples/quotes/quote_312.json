@@ -1,0 +1,84 @@
+{
+ "vendor": "Hoysala Tech Supplies",
+ "layout": "proforma",
+ "qty": 34,
+ "list_price": 70500.0,
+ "items": [
+  {
+   "description": "Business laptop 14 inch",
+   "qty": 34,
+   "list_price": 70500.0
+  }
+ ],
+ "discount_percent": 4.0,
+ "net_subtotal": 2301120.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 8100.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "training",
+   "amount": 8400.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 10.0,
+ "payment_days": 45,
+ "years": null,
+ "headline_total": 2725233.6,
+ "true_total": 2734791.6,
+ "seed": 312,
+ "spec": {
+  "seed": 312,
+  "layout": "proforma",
+  "vendor": "Hoysala Tech Supplies",
+  "address": "No. 106, Vijayanagar 2nd Stage, Mysuru 570019",
+  "number": "Q-6486",
+  "date": "19/04/2026",
+  "items": [
+   [
+    "Business laptop 14 inch",
+    34,
+    70500.0
+   ]
+  ],
+  "discount_percent": 4.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation & commissioning",
+    "amount": 8100.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 1
+   },
+   {
+    "category": "training",
+    "label": "Training for two staff",
+    "amount": 8400.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 1
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 10.0,
+  "payment_days": 45,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs.",
+  "font": "segoeui",
+  "variant": 344
+ }
+}

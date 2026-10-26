@@ -43,7 +43,7 @@ BILLING = {"month": "monthly", "monthly": "monthly", "quarter": "quarterly", "qu
            "year": "yearly", "yearly": "yearly", "annum": "yearly", "annually": "yearly"}
 NUMBER = re.compile(r"(?<![\w.,])(\d[\d,.]*\d|\d)(?!\w)")
 DIGIT_TOKEN = re.compile(r"(?<![\w])([\dOolI|][\dOolI|,.]*[\dOolI|])(?![\w])")
-NARRATIVE_ITEM = re.compile(r"(\d+)\s*(?:nos?\.?|units?|pcs|pieces|licen[cs]es?)\s+(.+?)\s+at\s+Rs\s*(\d[\d,.]*\d|\d)\s*(?:per|each|/)", re.I)
+NARRATIVE_ITEM = re.compile(r"(\d+)\s*(?:nos?\.?|units?|pcs|pieces|licen[cs]es?)\s+(.+?)\s+at\s+(?:Rs\s*)?(\d[\d,.]*\d|\d)\s*(?:per|each|/)", re.I)  # OCR may drop the rupee sign
 HEADER_LINE = re.compile(r"\b(?:date|gstin|phone|quote\s+no|valid\s+for|pin)\b", re.I)
 MIN_PRICE, MIN_AMOUNT = 20.0, 100.0  # a unit price below Rs 20 or a line amount below Rs 100 is not a quoted item
 TOLERANCE = 1.0  # rupees: printed totals are rounded to paise
@@ -132,7 +132,8 @@ def merge_wrapped(lines: list[str]) -> list[str]:
     """Join a sentence that wrapped onto a second line, then split lines that hold several sentences or fees."""
     merged: list[str] = []
     for line in _close_wrapped_cells(lines):
-        continues = _prose(line) or ("  " not in line and (line[:1].islower() or bool(re.match(r"(?:Rs\b|\d)(?!\d*\.\s)", line))))
+        # a wrapped sentence goes on in lower case, or with an amount; a line that starts a new sentence or a "label: value" line does not
+        continues = "  " not in line and (line[:1].islower() or bool(re.match(r"(?:Rs\b|\d)(?!\d*\.\s)", line)))
         if merged and _prose(merged[-1]) and continues and not re.search(r"[.:;)]$", merged[-1]):
             merged[-1] += " " + line
         else:
@@ -376,7 +377,7 @@ def _find_fees(units: list[str], last_total: int | None, terms_from: int | None,
         body = ADD_LINE.sub("", u)
         category = _category(body)
         in_tail = (last_total is not None and index > last_total) or (terms_from is not None and index >= terms_from)
-        extra_cost = in_tail and "Rs" in body and bool(HIDDEN_WORDS.search(body))  # "Cartage Rs 2,400 to be paid by the purchaser"
+        extra_cost = in_tail and any(n.value >= 100 and not n.percent for n in numbers(body)) and bool(HIDDEN_WORDS.search(body))  # "Cartage Rs 2,400 to be paid by the purchaser"
         if (category is None and not GENERIC_FEE.search(body) and not ADD_LINE.search(u) and not extra_cost) \
                 or (PAYMENT_WORDS.search(body) and "Rs" not in body):
             continue

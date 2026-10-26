@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 538 tests, no internet or API key needed
+pytest                                  # 673 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -136,7 +136,7 @@ with a different role. Anyone on the network can reach the login page, so stop t
 ### Settings (in `.env`)
 `DEALBRIDGE_DB` database file (default `dealbridge.db`) | `RAG_EMBEDDINGS` hashing, neural, hybrid or auto |
 `DEALBRIDGE_LLM_EXPLANATIONS=0` uses the fixed explanation text instead of the LLM | `GROQ_MODEL_SELLER` and
-`GROQ_MODEL_BUYER` choose a model per side.
+`GROQ_MODEL_BUYER` choose a model per side | `DEALBRIDGE_OCR_ENGINE` rapidocr (default) or paddle, and `PADDLE_OCR_PYTHON` for PaddleOCR (Step 9).
 
 ## Step 5: credit-risk model (B1, E3)
 
@@ -218,3 +218,35 @@ Restart the app after pulling these changes (a running app keeps the old code), 
 
 The first seller page after a start takes a few seconds while the models train. The models only advise: the rules still decide what is allowed, and the
 buyer-side logins never see any of it. What is shown, and its limits, are in `FEATURES.md` under "Model advice in the app".
+
+## Step 9: quotations, OCR and contracts (C2, B6, B5)
+
+| File | What it does |
+|---|---|
+| `quotes.py` | Reads the text lines of a vendor quotation into one total cost (with `tools.total_cost`), finds the fees the vendor's own total leaves out, and compares quotations on total cost |
+| `ocr.py` | Gets those lines from a digital PDF (its text layer) or from a scan or photo (OCR with RapidOCR; PaddleOCR can be used instead) |
+| `contracts.py`, `data/contract_playbook.txt` | Checks a contract clause by clause against 12 risks (K1 to K12): keyword rules, plus an optional language-model reading whose answers are checked against the contract text |
+| `generate_quotes.py`, `generate_contracts.py` | Make fictional quotations (as PDFs and as scans) and contracts with planted risks, each with an answer key |
+| `eval_quotes.py`, `eval_contracts.py` | Mark the readers against the answer keys; the reporting runs use seeds that were not used to build them |
+| `make_samples.py`, `data/samples/` | The sample quotations and contracts the app offers for a demo (the same files as the reporting runs) |
+| `app.py` | A **Quote reader** page (Procurement Officer, Finance Head), a **Contract check** page (everyone), and an optional quotation on a purchase request whose one-time fees count against the budget |
+
+```powershell
+pip install -r requirements.txt     # adds pymupdf, reportlab and rapidocr (no download of OCR models: they come with the package)
+python eval_quotes.py final --seeds=340-354 --layouts=table,letter,proforma,plain,ledger --levels=clean,phone,poor   # a few minutes
+python eval_contracts.py final --seeds=310-329 --unseen=1.0 --mode=rules      # keyword rules only: no key needed
+python eval_contracts.py final --seeds=310-329 --unseen=1.0 --mode=hybrid     # rules plus the language model (a Groq key, or LLM_PROVIDER=ollama)
+```
+
+Restart the app, then log in as `procure` (Quote reader: pick two sample quotations, or upload your own) or as anyone (Contract check:
+pick a sample contract and press **Check the contract**). The language model for the contract check is optional and off by default for a
+hosted provider, because it sends the contract text to that provider; with `LLM_PROVIDER=ollama` it runs on this computer.
+
+**PaddleOCR** (the engine the report names) is installed in its own environment, because it changes the versions of numpy and PyYAML that
+the rest of the project was tested with. To try it: create a short-path environment, for example
+`python -m venv C:\dbocr` then `C:\dbocr\Scripts\python.exe -m pip install paddlepaddle paddleocr`, and run with
+`DEALBRIDGE_OCR_ENGINE=paddle` (set `PADDLE_OCR_PYTHON` if the environment is elsewhere). It is much slower on a CPU than RapidOCR; the
+comparison is in `FEATURES.md` under "Quote reader and OCR results".
+
+The measured results, and what they do and do not show, are in `FEATURES.md` under "Quote reader and OCR results (Step 9)" and
+"Contract checker results (Step 9)". Keep the project in a short folder path: the longest file path in `.venv` is now 237 characters.

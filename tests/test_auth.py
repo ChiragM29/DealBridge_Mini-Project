@@ -132,10 +132,10 @@ def test_locking_one_user_does_not_lock_another(con):
 # ------------------------------------------------------------------ permissions
 
 def test_every_role_has_exactly_its_own_pages():
-    assert auth.ROLE_PAGES["salesperson"] == ("Seller desk", "Negotiation room")
-    assert auth.ROLE_PAGES["procurement_officer"] == ("My purchases", "Negotiation room")
-    assert auth.ROLE_PAGES["finance_head"] == ("Approvals", "Negotiation room")
-    assert auth.ROLE_PAGES["sales_manager"] == ("Approvals", "Dashboard", "Negotiation room")  # the seller's margins: managers only
+    assert auth.ROLE_PAGES["salesperson"] == ("Seller desk", "Contract check", "Negotiation room")
+    assert auth.ROLE_PAGES["procurement_officer"] == ("My purchases", "Quote reader", "Contract check", "Negotiation room")
+    assert auth.ROLE_PAGES["finance_head"] == ("Approvals", "Quote reader", "Contract check", "Negotiation room")
+    assert auth.ROLE_PAGES["sales_manager"] == ("Approvals", "Dashboard", "Contract check", "Negotiation room")  # the seller's margins: managers only
 
 
 @pytest.mark.parametrize("role, page, allowed", [
@@ -145,6 +145,10 @@ def test_every_role_has_exactly_its_own_pages():
     ("finance_head", "Dashboard", False), ("salesperson", "Dashboard", False), ("procurement_officer", "Dashboard", False),
     ("finance_head", "Approvals", True), ("finance_head", "My purchases", False),
     ("hacker", "Approvals", False),
+    ("procurement_officer", "Quote reader", True), ("finance_head", "Quote reader", True),  # the buyer side reads vendor quotations (budgets are private)
+    ("salesperson", "Quote reader", False), ("sales_manager", "Quote reader", False),
+    ("salesperson", "Contract check", True), ("sales_manager", "Contract check", True),  # everyone checks contracts
+    ("procurement_officer", "Contract check", True), ("finance_head", "Contract check", True), ("hacker", "Contract check", False),
 ])
 def test_page_permissions(role, page, allowed):
     assert auth.can_open(role, page) is allowed

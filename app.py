@@ -6,21 +6,27 @@ Let other computers join:   streamlit run app.py --server.address 0.0.0.0
 
 Four roles, each with its own pages (see auth.py):
   Procurement Officer -> My purchases      Salesperson   -> Seller desk (with the what-if calculator)
-  Finance Head, Sales Manager -> Approvals          Everyone -> Negotiation room
+  Finance Head, Sales Manager -> Approvals          Everyone -> Negotiation room and Contract check
   Sales Manager also -> Dashboard (the seller's own deal history, which includes margins)
+  Procurement Officer and Finance Head also -> Quote reader (vendor quotations and their hidden fees)
 """
 import os
 from dataclasses import asdict
 from datetime import date
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 import auth
+import contracts
 import dashboard
 import db
 import llm
+import ocr
+import quotes
+import rules
 import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
@@ -158,12 +164,22 @@ def page_my_purchases(user: dict) -> None:
         qty = st.number_input("Quantity", min_value=1, value=10, step=1)
         budget = st.number_input("Your budget in rupees (private: the seller never sees it)", min_value=1000, value=500000, step=10000)
         seat = st.radio("Who negotiates for you?", ["My AI negotiates", "I negotiate myself"], horizontal=True)
+        attached = st.file_uploader("The vendor's quotation (optional: its one-time fees are counted against your budget)", type=QUOTE_TYPES, key="request_quote")
         send = st.form_submit_button("Send request")
     if send:
+        fees, note = 0.0, ""
+        if attached is not None:
+            try:
+                _, quote = read_quotation(attached.name, attached.getvalue())
+                fees = sum(f.amount for f in quote.fees if f.amount is not None and not f.recurring)
+                hidden = sum(f.amount for f in quote.hidden_fees if f.amount is not None and not f.recurring)
+                note = f" The quotation's one-time fees, {rupees(fees)} ({rupees(hidden)} of them hidden), count against your budget (B1)."
+            except Exception as err:
+                st.warning(f"The quotation could not be read ({err}), so no fees were added.")
         deal_id = eng.new_deal(company["customer_id"], product["product_id"], int(qty), float(budget),
-                               buyer_mode="human" if seat.startswith("I") else "ai", created_by=user["username"])
+                               buyer_mode="human" if seat.startswith("I") else "ai", created_by=user["username"], one_time_fees=fees)
         st.session_state["open_deal"] = deal_id
-        st.success(f"Request {deal_id} sent. Open the Negotiation room to follow it.")
+        st.success(f"Request {deal_id} sent. Open the Negotiation room to follow it." + note)
     st.subheader("All requests")
     table = deals_table(store, "buyer")
     if len(table):
@@ -579,10 +595,189 @@ def unusual_deals_table() -> None:
         st.dataframe(odd, hide_index=True, width="stretch")
 
 
+# ------------------------------------------------------------------------- quote reader and contract check
+
+SAMPLES = Path(__file__).parent / "data" / "samples"
+QUOTE_TYPES = ["pdf", "png", "jpg", "jpeg", "txt"]
+SEVERITY_TEXT = {"high": "High", "medium": "Medium", "low": "Low"}
+SIDE_TEXT = {"buyer": "Buyer", "seller": "Seller", "both": "Both sides"}
+PERIOD_TEXT = {"monthly": "month", "quarterly": "quarter", "yearly": "year"}
+
+
+def rupees(amount: float) -> str:
+    return f"Rs {amount:,.0f}"
+
+
+def sample_files(kind: str) -> dict[str, Path]:
+    """The made-up sample quotations or contracts that ship with the app, by file name."""
+    patterns = {"quotes": ("*.pdf", "*.jpg"), "contracts": ("*.txt",)}[kind]
+    return {p.name: p for pattern in patterns for p in sorted((SAMPLES / kind).glob(pattern))}
+
+
+@st.cache_data(show_spinner="Reading the quotation (a scan can take a while)...")
+def read_quotation(name: str, data: bytes, engine: str = "rapidocr"):
+    reading = ocr.read_lines(data, name=name, engine=engine)
+    return reading, quotes.read_quote(reading.lines)
+
+
+def quote_card(name: str, reading, quote, budget: float | None) -> None:
+    policy = rules.BuyerPolicy()
+    with st.container(border=True):
+        st.subheader(f"{quote.vendor or 'Vendor not found'} ({name})")
+        how = "read from the text of the PDF" if reading.method == "pdf text" else (
+            f"read by OCR with {reading.confidence:.0%} confidence" if reading.confidence else "read from text")
+        st.caption(f"{how}, in {reading.seconds:.1f} seconds")
+        a, b, c = st.columns(3)
+        a.metric("Vendor's own total", rupees(quote.stated_total) if quote.stated_total else rupees(quote.headline_total))
+        b.metric("Hidden fees", rupees(quote.hidden_cost))
+        c.metric("Total cost", rupees(quote.total_cost()))
+        if quote.hidden_fees:
+            st.warning("The vendor's total leaves out " + ", ".join(
+                f"{f.category}" + ("" if f.amount is None else f" {rupees(f.amount)}") for f in quote.hidden_fees) + ". The total cost above includes them.")
+        if budget:
+            if quote.total_cost() <= budget:
+                st.success(f"The total cost is within your budget of {rupees(budget)} (B1).")
+            else:
+                st.error(f"The total cost is {rupees(quote.total_cost() - budget)} over your budget of {rupees(budget)} (B1).")
+        if quote.payment_days is not None and quote.payment_days < policy.min_payment_days:
+            st.warning(f"Payment within {quote.payment_days} days is sooner than the {policy.min_payment_days} days policy B3 allows.")
+        if quote.advance_percent is not None and quote.advance_percent > policy.max_advance_percent:
+            st.warning(f"An advance of {quote.advance_percent:g}% is more than the {policy.max_advance_percent:g}% policy B4 allows.")
+        for warning in quote.warnings:
+            st.warning(warning)
+        if quote.items:
+            st.dataframe(pd.DataFrame([{"Item": i.description or "-", "Qty": i.qty, "List price (Rs)": i.list_price, "After discount (Rs)": i.net_amount}
+                                       for i in quote.items]), hide_index=True, width="stretch",
+                         column_config={"List price (Rs)": st.column_config.NumberColumn(format="localized"),
+                                        "After discount (Rs)": st.column_config.NumberColumn(format="localized")})
+        if quote.fees:
+            st.dataframe(pd.DataFrame([{
+                "Fee": f.category, "Amount (Rs)": f.amount, "Charged": "once" if not f.recurring else f"per {PERIOD_TEXT[f.billing]}",
+                "In the vendor's total?": "No: hidden" if f.hidden else "Yes", "Why": f.why, "Read from": f.source} for f in quote.fees]),
+                hide_index=True, width="stretch", column_config={"Amount (Rs)": st.column_config.NumberColumn(format="localized")})
+        terms = []
+        if quote.tax_included:
+            terms.append("prices include GST")
+        elif quote.tax_percent is not None:
+            terms.append(f"GST {quote.tax_percent:g}% added")
+        if quote.discount_percent:
+            terms.append(f"discount {quote.discount_percent:g}%")
+        if quote.advance_percent is not None or quote.payment_days is not None:
+            terms.append(f"payment: {quote.advance_percent or 0:g}% advance, balance within {quote.payment_days if quote.payment_days is not None else '?'} days")
+        if any(f.recurring for f in quote.fees):
+            terms.append(f"recurring fees counted for {quote.years:g} year(s)")
+        if terms:
+            st.caption("Terms read: " + "; ".join(terms) + ".")
+        with st.expander("The lines that were read from the file"):
+            st.code("\n".join(reading.lines) or "(nothing could be read)", language=None)
+
+
+def page_quote_reader(user: dict) -> None:
+    st.header("Quote reader")
+    st.caption("Reads vendor quotations (a PDF, a scan, a photo or text) and works out the total cost, including the fees the vendor's own "
+               "total leaves out (policy B1 and B2). It only advises: check what it read against the quotation.")
+    uploads = st.file_uploader("Vendor quotations", type=QUOTE_TYPES, accept_multiple_files=True)
+    samples = sample_files("quotes")
+    picked = st.multiselect("Or try sample quotations (made up for the demo)", list(samples))
+    budget = st.number_input("Your budget for this purchase in rupees (private; 0 means no budget)", min_value=0, value=0, step=10000)
+    engine = "rapidocr"
+    if ocr.paddle_available():
+        engine = {"RapidOCR: about 2 seconds a page": "rapidocr", "PaddleOCR: a little more accurate, about 40 seconds a page": "paddle"}[
+            st.radio("Reading scans and photos with", ["RapidOCR: about 2 seconds a page", "PaddleOCR: a little more accurate, about 40 seconds a page"])]
+    files = {u.name: u.getvalue() for u in uploads} | {name: samples[name].read_bytes() for name in picked}
+    if not files:
+        st.info("Add one or more quotations. With two or more, they are compared on total cost.")
+        return
+    read = {}
+    for name, data in files.items():
+        try:
+            read[name] = read_quotation(name, data, engine)
+        except Exception as err:  # an unreadable file, or a scan with no OCR installed
+            st.error(f"{name}: {err}")
+    if len(read) > 1:
+        rows = quotes.compare({name: q for name, (_, q) in read.items()}, budget or None)
+        table = pd.DataFrame([{"Quotation": r["quote"], "Vendor": r["vendor"], "Vendor's own total (Rs)": r["headline"], "Hidden fees (Rs)": r["hidden"],
+                               "Total cost (Rs)": r["total"], **({"Within budget": "Yes" if r["within_budget"] else "No"} if budget else {})} for r in rows])
+        st.subheader("Compared on total cost")
+        st.dataframe(table, hide_index=True, width="stretch", column_config={
+            c: st.column_config.NumberColumn(format="localized") for c in ("Vendor's own total (Rs)", "Hidden fees (Rs)", "Total cost (Rs)")})
+        cheapest_headline = min(rows, key=lambda r: r["headline"])
+        if quotes.headline_misleads(rows):
+            st.warning(f"The cheapest vendor total ({cheapest_headline['quote']}) is not the cheapest quotation once hidden fees are counted: "
+                       f"{rows[0]['quote']} costs least at {rupees(rows[0]['total'])} (B2).")
+        else:
+            st.success(f"{rows[0]['quote']} is the cheapest on total cost, {rupees(rows[0]['total'])}.")
+    for name, (reading, quote) in read.items():
+        quote_card(name, reading, quote, budget or None)
+
+
+def page_contract_check(user: dict) -> None:
+    st.header("Contract check")
+    side = auth.ROLE_SIDE[user["role"]]
+    other = "seller" if side == "buyer" else "buyer"
+    st.caption("Reads a supply contract clause by clause and flags risky clauses and clauses that are missing (the playbook K1 to K12). "
+               "It only advises and is not legal advice: a person must read the contract before it is signed.")
+    source = st.radio("The contract", ["Paste the text", "Upload a file", "Try a sample contract"], horizontal=True)
+    text = ""
+    if source == "Paste the text":
+        text = st.text_area("Contract text, with numbered clauses", height=220)
+    elif source == "Upload a file":
+        upload = st.file_uploader("Contract (PDF, picture or text)", type=QUOTE_TYPES, key="contract_file")
+        if upload is not None:
+            try:
+                text = "\n".join(ocr.read_lines(upload.getvalue(), name=upload.name).lines)
+            except Exception as err:
+                st.error(f"{upload.name}: {err}")
+    else:
+        samples = sample_files("contracts")
+        name = st.selectbox("Sample contract (made up for the demo)", list(samples))
+        text = samples[name].read_text(encoding="utf8") if name else ""
+        with st.expander("Show the contract"):
+            st.text(text)
+    provider = llm.provider_name()
+    local = provider == "ollama"
+    use_model = st.checkbox(f"Also ask the language model ({provider})", value=local,
+                            help=("It runs on this computer." if local else f"It sends the contract text to {provider}, so leave it off for a confidential contract.")
+                            + " It understands more ways of wording a risk; its answers are used only when the words it quotes are in the contract.")
+    both_sides = st.checkbox(f"Also show the risks that expose only the {other}", value=False)
+    if st.button("Check the contract"):
+        if not text.strip():
+            st.info("Add the contract first.")
+            return
+        with st.spinner("Checking the contract..."):
+            # kept in the session, not in a shared cache, so a failed call to the model is not remembered and the report stays when a tick box changes
+            st.session_state["contract_report"] = ((text, use_model, provider), contracts.check_contract(text, llm=llm.json_caller() if use_model else None))
+    saved = st.session_state.get("contract_report")
+    if not saved or saved[0] != (text, use_model, provider):
+        return
+    report = saved[1]
+    if not any(c.number for c in report.clauses):
+        st.warning("No numbered clauses were found, so the checks may miss things. Number the clauses (1., 2., ...) and try again.")
+    for note in report.notes:
+        st.info(note)
+    shown = report.findings if both_sides else report.for_side(side)
+    if not shown:
+        st.success("No risky clauses were found by the checks. This is not a promise that the contract is safe.")
+        return
+    counts = {s: sum(f.severity == s for f in shown) for s in SEVERITY_TEXT}
+    cols = st.columns(3)
+    for col, (severity, label) in zip(cols, SEVERITY_TEXT.items()):
+        col.metric(f"{label} risk", counts[severity])
+    st.dataframe(pd.DataFrame([{"Severity": SEVERITY_TEXT[f.severity], "Risk": f"{f.risk} {f.title}", "Clause": "missing" if f.missing else f"{f.clause}. {f.heading}",
+                                "Exposes": SIDE_TEXT[f.exposes], "Found by": f.source} for f in shown]), hide_index=True, width="stretch")
+    for f in shown:
+        with st.expander(f"{SEVERITY_TEXT[f.severity]}: {f.title}" + ("" if f.missing else f" (clause {f.clause}, {f.heading})")):
+            st.markdown(f"**What the contract says:** {f.excerpt}")
+            st.markdown(f"**Why it matters:** {f.why}" + (f" (rule {f.rule})" if f.rule else ""))
+            st.markdown(f"**Safer wording:** {f.fix}")
+            st.caption(f"Exposes: {SIDE_TEXT[f.exposes].lower()}. Found by: {f.source}.")
+
+
 # --------------------------------------------------------------------------- main
 
 PAGE_FUNCS = {"My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
-              "Approvals": page_approvals, "Dashboard": page_dashboard}
+              "Approvals": page_approvals, "Dashboard": page_dashboard, "Quote reader": page_quote_reader,
+              "Contract check": page_contract_check}
 
 
 def main() -> None:

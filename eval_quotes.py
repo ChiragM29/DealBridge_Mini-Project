@@ -7,10 +7,13 @@ and the result is compared with the answer key that came with the quote (generat
   python eval_quotes.py final                  # fresh seeds; saves runs/step9_quotes_<time>.json
 Options: --seeds=300-314  --layouts=table,letter,proforma,plain  --levels=clean,phone,poor  --no-scans
 
+Reading: --engine=paddle reads the scans with PaddleOCR (in its own environment, see ocr.py) instead of RapidOCR.
+
 Marking: a quote is "exact" when its total cost (with hidden fees) equals tools.total_cost on the answer key to within Rs 1.
 """
 import difflib
 import json
+import os
 import sys
 import tempfile
 import time
@@ -87,19 +90,26 @@ def evaluate(seeds, layouts=None, levels=gq.SCAN_LEVELS, verbose=True) -> dict:
     return {m: r for m, r in results.items() if r}
 
 
+def _summary(rows: list[dict]) -> dict:
+    fields = [ok for r in rows for ok in r["fields"].values()]
+    return {
+        "quotes": len(rows), "exact_total": sum(r["exact"] for r in rows), "headline_ok": sum(r["headline_ok"] for r in rows),
+        "field_accuracy": round(sum(fields) / len(fields), 4), "fields": len(fields),
+        "fees_found": f"{sum(r['fees_found'] for r in rows)}/{sum(r['fees_in_key'] for r in rows)}",
+        "false_fees": sum(r["extra_fees"] for r in rows),
+        "hidden_flags_right": f"{sum(r['hidden_flags_right'] for r in rows)}/{sum(r['fees_in_key'] for r in rows)}",
+        "hidden_fees_in_key": sum(r["hidden_in_key"] for r in rows), "seconds_per_quote": round(sum(r["seconds"] for r in rows) / len(rows), 2),
+    }
+
+
 def summarise(results: dict) -> dict:
+    """For each way of reading: all quotes, then the layouts used while building the reader and the held-out layout apart."""
     out = {}
     for mode, rows in results.items():
-        fields = [ok for r in rows for ok in r["fields"].values()]
-        hidden = sum(r["hidden_in_key"] for r in rows)
-        out[mode] = {
-            "quotes": len(rows), "exact_total": sum(r["exact"] for r in rows), "headline_ok": sum(r["headline_ok"] for r in rows),
-            "field_accuracy": round(sum(fields) / len(fields), 4), "fields": len(fields),
-            "fees_found": f"{sum(r['fees_found'] for r in rows)}/{sum(r['fees_in_key'] for r in rows)}",
-            "false_fees": sum(r["extra_fees"] for r in rows),
-            "hidden_flags_right": f"{sum(r['hidden_flags_right'] for r in rows)}/{sum(r['fees_in_key'] for r in rows)}",
-            "hidden_fees_in_key": hidden, "seconds_per_quote": round(sum(r["seconds"] for r in rows) / len(rows), 2),
-        }
+        out[mode] = _summary(rows)
+        for label, subset in (("built_around", [r for r in rows if r["layout"] != gq.HELD_OUT_LAYOUT]), ("held_out", [r for r in rows if r["layout"] == gq.HELD_OUT_LAYOUT])):
+            if subset and len(subset) < len(rows):
+                out[mode][label] = {k: v for k, v in _summary(subset).items() if k in ("quotes", "exact_total", "field_accuracy")}
     return out
 
 
@@ -114,12 +124,16 @@ if __name__ == "__main__":
     opt = {a.split("=")[0]: a.split("=")[1] for a in args if a.startswith("--") and "=" in a}
     seeds = parse_seeds(opt["--seeds"]) if "--seeds" in opt else (DESIGN_SEEDS if mode == "design" else FINAL_SEEDS)
     layouts = opt["--layouts"].split(",") if "--layouts" in opt else None
+    if "--engine" in opt:
+        os.environ["DEALBRIDGE_OCR_ENGINE"] = opt["--engine"]
     levels = () if "--no-scans" in args else tuple(opt["--levels"].split(",")) if "--levels" in opt else gq.SCAN_LEVELS
     results = evaluate(seeds, layouts, levels)
     summary = summarise(results)
     print(json.dumps(summary, indent=1))
     if mode in ("final", "heldout"):  # the reportable runs are saved; "design" runs are only for debugging
         Path("runs").mkdir(exist_ok=True)
-        path = Path("runs") / f"step9_quotes_{mode}_{time.strftime('%Y%m%d_%H%M%S')}.json"
-        path.write_text(json.dumps({"seeds": [seeds.start, seeds.stop - 1], "layouts": layouts, "summary": summary, "results": results}, indent=1))
+        engine = os.getenv("DEALBRIDGE_OCR_ENGINE", "rapidocr")
+        path = Path("runs") / f"step9_quotes_{mode}_{engine}_{time.strftime('%Y%m%d_%H%M%S')}.json"
+        path.write_text(json.dumps({"seeds": [seeds.start, seeds.stop - 1], "layouts": layouts, "engine": engine, "levels": list(levels),
+                                    "summary": summary, "results": results}, indent=1))
         print("saved", path)

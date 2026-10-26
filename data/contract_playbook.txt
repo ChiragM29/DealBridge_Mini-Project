@@ -1,0 +1,74 @@
+DEALBRIDGE CONTRACT PLAYBOOK
+Version 1.0
+
+PURPOSE
+
+This playbook lists the clauses the Contract Agent checks for in a supply or purchase contract, why each one matters and what a safer clause looks like. Entries are numbered K1 to K12. It supports the seller handbook (S1 to S12) and the buyer handbook (B1 to B9) and does not replace them: the Contract Agent only advises, and a person decides whether to sign.
+
+LIABILITY AND RISK CLAUSES
+
+K1. Unlimited liability.
+Severity: high. Exposes: both (whichever party carries the liability).
+Why: a clause with no ceiling lets one claim cost more than the whole deal is worth.
+Safer wording: each party's total liability is limited to the value of the order or the fees paid in the last twelve months.
+
+K2. Broad one-sided indemnity.
+Severity: medium. Exposes: both (the party that gives the indemnity).
+Why: promising to cover "any and all" claims of the other side, with nothing in return, moves every risk onto one party.
+Safer wording: a mutual indemnity for third-party claims caused by each party's own fault, within the liability limit.
+
+K11. No limit on liability stated.
+Severity: medium. Exposes: both.
+Why: a contract that says nothing about a cap leaves liability open to whatever the law allows.
+Safer wording: add a clause that caps total liability, as in K1.
+
+TERM AND TERMINATION
+
+K3. Automatic renewal.
+Severity: medium, or high when the notice period is 90 days or more, or the renewal term is 24 months or more. Exposes: buyer.
+Why: a missed notice date locks the buyer in for another term at the same price.
+Safer wording: renewal only by a written agreement signed by both parties, or a short renewal term with at least 30 days' reminder.
+
+K5. One-sided termination.
+Severity: high. Exposes: both (the party without the right).
+Why: if only one side may leave, the other is bound for the whole term whatever happens.
+Safer wording: either party may end the contract by written notice, and either may end it at once for an unremedied material breach.
+
+MONEY CLAUSES
+
+K4. No late-payment interest or penalty.
+Severity: medium. Exposes: seller.
+Why: without interest or a late fee, a customer loses nothing by paying late, and the seller carries the cost of waiting (S5).
+Safer wording: interest on overdue amounts of a stated percentage per month, from the due date until paid.
+
+K6. Prices can be changed at the supplier's discretion.
+Severity: high. Exposes: buyer.
+Why: a price that can change at will cannot be budgeted (B1) and makes quotes impossible to compare (B2).
+Safer wording: prices fixed for the term; any change only by written agreement of both parties.
+
+K7. Payment terms outside policy.
+Severity: medium. Exposes: buyer when we would pay sooner than 45 days (B3) or give more than 20% in advance (B4); seller when payment is later than 60 days (S4).
+Why: payment terms that break the handbook rules need approval before signing.
+Safer wording: payment within 45 to 60 days of delivery, with an advance of at most 20%.
+
+K9. Open-ended extra charges.
+Severity: medium. Exposes: buyer.
+Why: charges the supplier may add later are hidden fees that cannot be counted in the total cost (B1, B2, BG1).
+Safer wording: a statement that the listed prices are all-inclusive and that no other charge applies without written agreement.
+
+SUPPLY AND LEGAL CLAUSES
+
+K8. Exclusivity or minimum purchase commitment.
+Severity: medium. Exposes: buyer.
+Why: buying everything from one supplier, or paying for goods not ordered, removes the buyer's ability to compare quotes and walk away.
+Safer wording: a non-exclusive agreement with no minimum quantity.
+
+K10. Warranty disclaimed.
+Severity: medium. Exposes: buyer.
+Why: goods sold "as is" leave the buyer with no remedy if they do not work.
+Safer wording: a warranty against defects for at least twelve months, with free repair or replacement.
+
+K12. Foreign governing law or courts.
+Severity: low. Exposes: both.
+Why: a dispute under another country's law, in another country's court, costs far more to bring and to defend.
+Safer wording: Indian law, with arbitration or courts in the city where the buyer or seller is based.

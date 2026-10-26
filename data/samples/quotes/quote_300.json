@@ -1,0 +1,100 @@
+{
+ "vendor": "Tunga Systems",
+ "layout": "table",
+ "qty": 41,
+ "list_price": 67500.0,
+ "items": [
+  {
+   "description": "Business laptop 14 inch",
+   "qty": 41,
+   "list_price": 67500.0
+  }
+ ],
+ "discount_percent": 6.0,
+ "net_subtotal": 2601450.0,
+ "fees": [
+  {
+   "category": "delivery",
+   "amount": 3800.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "training",
+   "amount": 4300.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 3200.0,
+   "recurring": true,
+   "billing": "quarterly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 100.0,
+ "payment_days": 0,
+ "years": 3,
+ "headline_total": 3124581.0,
+ "true_total": 3124581.0,
+ "seed": 300,
+ "spec": {
+  "seed": 300,
+  "layout": "table",
+  "vendor": "Tunga Systems",
+  "address": "No. 43, Gokulam 3rd Stage, Mysuru 570011",
+  "number": "Q-8903",
+  "date": "18/06/2026",
+  "items": [
+   [
+    "Business laptop 14 inch",
+    41,
+    67500.0
+   ]
+  ],
+  "discount_percent": 6.0,
+  "fees": [
+   {
+    "category": "delivery",
+    "label": "Delivery and freight",
+    "amount": 3800.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 2
+   },
+   {
+    "category": "training",
+    "label": "Training for two staff",
+    "amount": 4300.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 2
+   },
+   {
+    "category": "support",
+    "label": "Technical support",
+    "amount": 3200.0,
+    "recurring": true,
+    "billing": "quarterly",
+    "hidden": false,
+    "sentence": 5
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 100.0,
+  "payment_days": 0,
+  "years": 3,
+  "money": "indian",
+  "currency": "Rs.",
+  "font": "arial",
+  "variant": 361
+ }
+}

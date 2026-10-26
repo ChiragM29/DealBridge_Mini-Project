@@ -1,0 +1,84 @@
+{
+ "vendor": "Hoysala Tech Supplies",
+ "layout": "ledger",
+ "qty": 15,
+ "list_price": 36000.0,
+ "items": [
+  {
+   "description": "UPS 3 kVA online",
+   "qty": 15,
+   "list_price": 36000.0
+  }
+ ],
+ "discount_percent": 0.0,
+ "net_subtotal": 540000.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 7300.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 5300.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 60,
+ "years": null,
+ "headline_total": 652068.0,
+ "true_total": 652068.0,
+ "seed": 309,
+ "spec": {
+  "seed": 309,
+  "layout": "ledger",
+  "vendor": "Hoysala Tech Supplies",
+  "address": "No. 69, 2nd Cross, Hebbal, Mysuru 570014",
+  "number": "Q-1698",
+  "date": "10/02/2026",
+  "items": [
+   [
+    "UPS 3 kVA online",
+    15,
+    36000.0
+   ]
+  ],
+  "discount_percent": 0.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Fitting-out",
+    "amount": 7300.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 1
+   },
+   {
+    "category": "delivery",
+    "label": "Carriage inwards",
+    "amount": 5300.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 60,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs.",
+  "font": "georgia",
+  "variant": 736
+ }
+}

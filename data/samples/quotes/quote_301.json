@@ -1,0 +1,84 @@
+{
+ "vendor": "Gokula Technologies",
+ "layout": "letter",
+ "qty": 25,
+ "list_price": 14500.0,
+ "items": [
+  {
+   "description": "Laser printer A4",
+   "qty": 25,
+   "list_price": 14500.0
+  }
+ ],
+ "discount_percent": 2.0,
+ "net_subtotal": 355250.0,
+ "fees": [
+  {
+   "category": "delivery",
+   "amount": 1500.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "training",
+   "amount": 9900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 25.0,
+ "payment_days": 15,
+ "years": null,
+ "headline_total": 430877.0,
+ "true_total": 432647.0,
+ "seed": 301,
+ "spec": {
+  "seed": 301,
+  "layout": "letter",
+  "vendor": "Gokula Technologies",
+  "address": "No. 26, KRS Road, Mysuru 570013",
+  "number": "Q-2178",
+  "date": "12/12/2026",
+  "items": [
+   [
+    "Laser printer A4",
+    25,
+    14500.0
+   ]
+  ],
+  "discount_percent": 2.0,
+  "fees": [
+   {
+    "category": "delivery",
+    "label": "Freight & transport",
+    "amount": 1500.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 5
+   },
+   {
+    "category": "training",
+    "label": "User training",
+    "amount": 9900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 3
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 25.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "western",
+  "currency": "Rs.",
+  "font": "segoeui",
+  "variant": 106
+ }
+}

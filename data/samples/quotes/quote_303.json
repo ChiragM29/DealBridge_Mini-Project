@@ -1,0 +1,84 @@
+{
+ "vendor": "Chamundi Electronics",
+ "layout": "plain",
+ "qty": 14,
+ "list_price": 41500.0,
+ "items": [
+  {
+   "description": "Network switch 24 port",
+   "qty": 14,
+   "list_price": 41500.0
+  }
+ ],
+ "discount_percent": 4.0,
+ "net_subtotal": 557760.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 10400.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 4700.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 15,
+ "years": null,
+ "headline_total": 670428.8,
+ "true_total": 675974.8,
+ "seed": 303,
+ "spec": {
+  "seed": 303,
+  "layout": "plain",
+  "vendor": "Chamundi Electronics",
+  "address": "No. 93, Bannimantap, Mysuru 570024",
+  "number": "Q-2884",
+  "date": "08/01/2026",
+  "items": [
+   [
+    "Network switch 24 port",
+    14,
+    41500.0
+   ]
+  ],
+  "discount_percent": 4.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation & commissioning",
+    "amount": 10400.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   },
+   {
+    "category": "delivery",
+    "label": "Delivery charges",
+    "amount": 4700.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 1
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "courier",
+  "variant": 339
+ }
+}

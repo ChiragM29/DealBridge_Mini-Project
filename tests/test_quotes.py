@@ -284,3 +284,43 @@ def test_a_blank_picture_gives_no_lines_and_no_crash():
     from PIL import Image
     boxes, confidence = ocr.ocr_boxes(Image.new("RGB", (600, 400), "white"))
     assert boxes == [] and confidence is None
+
+
+def test_prices_and_fees_are_read_even_when_ocr_dropped_the_rupee_sign():
+    lines = ["Vijaya Office Mart", "Dear Sir / Madam,",
+             "10 nos Wi-Fi 6 access point at 10,500 per unit. A discount of 6% is allowed, which brings the price to 9,870 per unit, that is 98,700 for the 10 units.",
+             "The following charges are included in our total: Configuration charges 3,700; User training 5,000.",
+             "Total value of the order: 107,400 plus GST @ 18% = 126,732.",
+             "Cartage 2,400 to be paid by the purchaser."]
+    q = read_quote(lines)
+    assert [(i.qty, i.list_price, i.net_amount) for i in q.items] == [(10, 10500, 98700)]
+    assert {f.category: (f.amount, f.hidden) for f in q.fees} == {"setup": (3700, False), "training": (5000, False), "other": (2400, True)}
+    assert q.total_cost() == pytest.approx((107400 + 2400) * 1.18) and q.headline_total == pytest.approx(126732)
+
+
+def test_label_lines_one_under_the_other_are_not_mistaken_for_a_wrapped_sentence():
+    lines = ["Training for two staff: Rs 6,100", "Technical support: Rs 18,000 per year for 3 years", "Total payable: Rs 1,141,414"]
+    assert merge_wrapped(lines) == lines
+    assert merge_wrapped(["Payment terms: 25% advance with the order, balance within 45 days of", "delivery."]) == [
+        "Payment terms: 25% advance with the order, balance within 45 days of delivery."]
+
+
+def test_a_long_scanned_pdf_is_read_only_up_to_the_page_limit(tmp_path):
+    import pymupdf
+    doc = pymupdf.open()
+    for _ in range(ocr.MAX_SCANNED_PAGES + 2):
+        doc.new_page()
+    doc.save(str(tmp_path / "scan.pdf"))
+    assert len(ocr.pdf_images(tmp_path / "scan.pdf")) == ocr.MAX_SCANNED_PAGES
+
+
+def test_the_ocr_engine_can_be_chosen_and_a_missing_paddleocr_gives_a_clear_message(tmp_path, monkeypatch):
+    from PIL import Image
+    Image.new("RGB", (300, 200), "white").save(tmp_path / "blank.jpg")
+    assert ocr.engine_name("paddle") == "PaddleOCR" and ocr.engine_name("rapidocr").startswith("RapidOCR")
+    monkeypatch.setattr(ocr, "PADDLE_PYTHON", str(tmp_path / "no-such-python.exe"))
+    assert not ocr.paddle_available()
+    with pytest.raises(RuntimeError, match="PaddleOCR is not set up"):
+        ocr.read_lines(tmp_path / "blank.jpg", engine="paddle")
+    with pytest.raises(ValueError):
+        ocr.ocr_boxes(Image.new("RGB", (300, 200), "white"), engine="tesseract")

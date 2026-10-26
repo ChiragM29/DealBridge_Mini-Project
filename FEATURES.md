@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 25 October 2026 (Steps 0 to 8).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged.
+**Last sync: 25 October 2026 (Steps 0 to 8).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. **Step 9 (quotations, OCR and contracts) is built and tested but is not in the report and slides yet.**
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -16,7 +16,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
 | C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: 0 rule violations in every real negotiation so far (12 clean runs on unseen deals, 1 of 55 turns needed the fallback); the 50-run evidence is for week 14 |
-| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | In progress: budget and total-cost checks work; hidden-fee detection and quote comparison arrive with the quote reader (weeks 9 and 10) |
+| C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py`, `quotes.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | Done: the quote reader works out one total cost with `tools.total_cost` and finds the fees the vendor's own total leaves out; exact on the 10 sample quotes of the tests and on 15 of 15 digital quotes in the reporting run (results below, Step 9). A quotation attached to a purchase request puts its one-time fees into the deal, where the Buyer AI's budget check (B1) counts them. Scans are read less reliably (B6) |
 | C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Done: 54 orchestrator tests; all three modes and take-over also ran with the real LLM |
 | C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 24 rule-checker tests and 19 money-maths tests pass. Repair functions that find the closest allowed offer: built in Step 2 and tested (18 tests); shown to users in week 3 | 1 and 3 | Done: the checker (24 tests) and the repair functions (18 tests) are used by the agents and shown to people as the closest allowed offer |
 | C5 | Policy RAG: agents retrieve rules from their own policy | `rag.py` | Right rule in the top 3 for 80% of seller and 92% of buyer test questions; the agents' rule citations were real rule ids 100% of the time (126 citations) and came from the retrieved rules 97% of the time | 2 | Done |
@@ -47,8 +47,8 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done: 23 tests and the results below; the best discount is shown on the seller desk with a Use these terms button (Step 8) |
 | B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Done: 16 tests and the results below; shown on the Sales Manager's dashboard, from a date the manager chooses (Step 8) |
 | B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
-| B5 | Contract clause checker | `contracts.py` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Not started |
-| B6 | OCR for scanned quotes (PaddleOCR) | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Not started |
+| B5 | Contract clause checker | `contracts.py`, `data/contract_playbook.txt` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Done: 56 tests and the results below (Step 9). Keyword rules find 100% of planted risks in the wordings they were built around but 31% in other wordings; the optional language-model reading, with its answers checked against the contract, finds 95%, and rules plus model 97% with 1 false alarm in 234 safe clauses. On the Contract check page |
+| B6 | OCR for scanned quotes (PaddleOCR) | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Done: results below (Step 9). RapidOCR (the PP-OCR models on ONNX Runtime) reads a clean scan to an exact total cost on 12 to 13 of 15 quotes and a phone photo on 12 to 13 of 15; PaddleOCR itself was run on the same quotes (comparison below) |
 | B7 | Unusual deal detection (Isolation Forest plus an extreme-value check) | `ml/anomaly.py` | Planted strange deals are flagged; false-alarm rate reported | 7 | Done: 18 tests and the results below; shown on the seller desk, the approval cards and the dashboard (Step 8) |
 | B8 | Negotiation memory | `memory.py` | Simulated past negotiations are generated in week 9; those of the same customer are retrieved and shown to the agent | 10 | Not started |
 | B9 | Security test suite | `security_tests.py` | 30 or more prompt-injection attacks run; block rate reported | 13 | Not started |
@@ -82,11 +82,11 @@ The synopsis conclusion lists these measurements. Each has a row here.
 | Tool | Used for | Report mentions |
 |---|---|---|
 | LangGraph | Negotiation orchestrator (C3) | Abstract |
-| ChromaDB | Policy RAG, contract checker, negotiation memory (C5, B5, B8) | Abstract |
+| ChromaDB | Policy RAG, negotiation memory (C5, B8). The contract checker (B5) does not use it: its playbook has 12 entries, small enough to give the language model all of them | Abstract |
 | scikit-learn | Pricing model, anomaly detection, baselines (B2, B7) | Abstract |
 | XGBoost and SHAP | Credit-risk model (B1) | Abstract |
 | Prophet | Cash-flow forecast (B3) | Abstract and reference [12] |
-| PaddleOCR | Scanned quotes (B6) | Abstract and reference [14] |
+| PaddleOCR | Scanned quotes (B6): installed and run on the test quotes (its own environment, `ocr_paddle_worker.py`); the app's default engine is RapidOCR, which runs the same PP-OCR models through ONNX Runtime (comparison below) | Abstract and reference [14] |
 | SQLite | Database | Abstract |
 | Streamlit | Web interface (C8, C9, C10, A3, A7) | Abstract |
 | python-telegram-bot | Telegram bot (A1) | Abstract |
@@ -104,7 +104,7 @@ Each tool was installed in a clean Python 3.12 environment on Windows and given 
 | Prophet | Works: fitted and forecast 13 weeks. Also installed in the project environment on 24 October 2026 (Python 3.12) | Harmless warning about plotly. Its longest file path in this project folder is 220 characters, 40 under the Windows limit of 260: do not move the project into a longer folder path |
 | XGBoost and SHAP | Works: trained a model and produced SHAP values | |
 | ChromaDB | Works: stored and queried a document | Its default embedding model downloads on first use; pass explicit embeddings or allow the download |
-| PaddleOCR 3.7 | Works only with `enable_mkldnn=False`; the default crashes on CPU | Read a clean test image correctly. Not yet tested on scanned or photographed quotes |
+| PaddleOCR 3.7 | Works only with `enable_mkldnn=False`; the default crashes on CPU | Read a clean test image correctly. Step 9: installed in `C:\dbocr` (it needs numpy 2.3 and PyYAML 6.0.2, which would change the project's tested versions) and run on made-up scanned quotes |
 | EasyOCR | Works; kept as the backup for B6 | Read the same image correctly |
 | LangGraph, python-telegram-bot, APScheduler, ReportLab | Import correctly | Real tests happen when each feature is built |
 
@@ -119,6 +119,7 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Interpretation of S9.** A deal that meets every rule but is for a high-risk customer is treated as borderline (the Sales Manager decides); the seller handbook now says so.
 - **Model.** `llama-3.3-70b-versatile` is no longer offered to this account; the default is `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the second model.
 - **Local model (Ollama, `qwen2.5:7b-instruct`).** Four real negotiations ran on the team's laptop with no key and no daily limit: 0 rule violations, 2 of 24 turns needed the fallback, the model's first try was already within the rules in 14 of 24 turns, and the four took 209 seconds (about 52 seconds each). It is weaker than the cloud models, which needed the fallback in 1 of 55 turns, but the rule checker still blocked every bad offer. Always report which model produced a result.
+- **Windows paths and OCR.** The longest file path in `.venv` is now 237 characters (Windows stops at 260), so the project folder must not move to a longer path. PaddleOCR is kept in its own short-path environment (`C:\dbocr`) for that reason as well as the version clash.
 - **Earlier batch.** A 20-negotiation batch on 23 October used the fallback in 43 of 121 turns because the free daily token limit ran out partway. It had 0 violations, but it is not evidence of what the language model can do, so it is not counted in the figures above.
 
 ## How the web app works (Step 4)
@@ -354,6 +355,156 @@ Design decisions and limits:
 - Checked in a real browser on 25 October 2026: the three seller-desk panels on three different deals (including an order 37.5 times the
   usual size and a customer the model rates higher than the file), the Use these terms button, the Sales Manager's approval card and the
   dashboard. The two tables on the dashboard could not be seen there (the browser pane was hidden); their contents are tested.
+
+## Quote reader and OCR results (Step 9)
+
+Produced by `python eval_quotes.py final ...` (saved as `runs/step9_quotes_final_<engine>_<time>.json`). Real vendor quotations are
+confidential, so the quotations are made up by `generate_quotes.py`: fictional vendors, one or two products, a discount, fees that are
+listed with the price and fees that appear only in the terms ("hidden": the vendor's own total leaves them out), GST added or included in the
+prices, and several ways of writing the payment terms. The answer key comes from the record the quote was printed from, so it was written by the
+program that made the quote, not by hand. "Exact" means the quote's total cost with hidden fees equals `tools.total_cost` on the answer key to
+within Rs 1.
+
+Each quote is read four ways: from the **digital PDF** (its text layer, no OCR), from a **clean scan** (150 dpi, light noise, a degree of tilt), from a **phone photo**
+(150 dpi, blur, uneven light, tilt up to 3 degrees, perspective) and from a **poor** picture (100 dpi, heavy noise and blur: worse than any phone camera,
+kept as a stress test to show where reading breaks). Four layouts (table, letter, proforma invoice, plain text) were used while building the reader
+(seeds 100 to 219). A fifth, **ledger**, was written with different words for the same things (fees called "carriage inwards", "documentation fee", "service plan")
+and not looked at until the reader was frozen; each set of 15 quotes has 12 in the first four layouts and 3 in ledger.
+
+### The reporting runs (RapidOCR, the default engine)
+
+| Run | Quotes | Reader | Digital PDF | Clean scan | Phone photo | Poor (stress) |
+|---|---|---|---|---|---|---|
+| 1 | 15 (seeds 300 to 314) | first version | 15 of 15 exact | 13 | 13 | 9 |
+| 2 | 15 (seeds 320 to 334) | after: a price with no rupee sign is read (OCR often drops the sign) | 14 | 13 | 12 | 6 |
+| 3 | 15 (seeds 340 to 354) | after: lines such as "Training: Rs 6,100" one under the other are no longer joined as one wrapped sentence | 15 | 12 | 13 | 4 |
+
+Run 3 is the final reader, on quotes nothing was built or fixed on:
+
+| Reading | Exact total cost | Fields right (of 198) | Fees found (of 36, 11 of them hidden) | Of those, marked hidden or listed correctly | Seconds a quote |
+|---|---|---|---|---|---|
+| Digital PDF | 15 of 15 | 100% | 36 | 36 | 0.0 |
+| Clean scan | 12 of 15 | 93.4% | 32 | 32 | 2.1 |
+| Phone photo | 13 of 15 | 94.4% | 33 | 33 | 2.0 |
+| Poor picture | 4 of 15 | 73.2% | 27 (6 fees that are not in the quote) | 27 | 1.9 |
+
+Fields are the vendor, quantity, price, discount, GST, advance, payment days, contract years, and for each fee whether it was found and whether
+it was marked hidden correctly. In the 3 ledger quotes of run 3 every scan was exact except the poor picture (0 of 3).
+
+### PaddleOCR on the same 15 quotes (run 3)
+
+The report names PaddleOCR (the PP-OCR system). RapidOCR runs the same family of models through ONNX Runtime and is the default. PaddleOCR 3.7 itself, in its
+own Python environment (`ocr_paddle_worker.py`), read the same pictures with the same reader:
+
+| Engine | Clean scan: exact | Fields right | Fees found (of 36) | Phone photo: exact | Fields right | Fees found (of 36) | Seconds a quote |
+|---|---|---|---|---|---|---|---|
+| RapidOCR (default) | 12 of 15 | 93.4% | 32 | 13 of 15 | 94.4% | 33 | 2.0 to 2.1 |
+| PaddleOCR 3.7 | 14 of 15 | 98.0% | 34 (and 2 that are not in the quote) | 14 of 15 | 98.0% | 34 (and 2 that are not in the quote) | 35 to 43 |
+
+PaddleOCR was a little more accurate (one or two quotes in 15, which is within the noise at this sample size) and 17 to 20 times slower on this laptop CPU, because it runs
+larger models; its first read also takes about a minute and a half while the models load. The two engines make different mistakes: every one of the 15 quotes was exact under at
+least one of them, on clean scans and on phone photos. RapidOCR is the default for its speed; the Quote reader page offers PaddleOCR when its environment exists.
+Neither was run on the poor pictures, where RapidOCR got 4 of 15.
+
+The reader checks the quotation's own arithmetic to repair a single OCR slip: a quantity OCR could not read is the amount divided by the rate; a GST
+rate that OCR lost is worked out from the subtotal and the total; one listed fee that is a digit or two away from the amount that makes the subtotal
+add up is corrected. Each repair adds a warning. On the 20 quotes used to build it (seeds 100 to 119) these repairs took clean scans from 15 to 18 exact; the
+other way of cleaning the picture first (stretch contrast, double the size, flatten the light) was no better, so none is used.
+
+On the held-out layout: with digital PDFs, the first look (20 ledger quotes) gave 14 exact totals (70%); the 6 misses were fees named in unfamiliar words
+("Staff orientation, if required, costs Rs 9,300 extra"). After one general rule (a sentence in the terms with an amount and a word such as "extra",
+"excluded" or "to be paid by" is a fee), 20 of 20 on 20 new quotes.
+
+What this does and does not show:
+- **Digital PDFs are read exactly** because their text is exact (15 of 15 in runs 1 and 3, 14 of 15 in run 2, where a plain-text quote was misread before the third fix).
+  **Scans are only as good as the pixels:** the misses are a digit read wrong ("3,900" read as "360"), a sentence OCR could not read at all, a comma read as a point (repaired when
+  the amount is read), and a missing rupee sign.
+- **A missed fee makes the total cost wrong, hidden or not.** In run 3, 4 of 36 fees were missed on clean scans (1 hidden, 3 listed) and 3 on phone photos (1 hidden, 2 listed).
+  On the poor pictures 6 of the 9 missed fees were hidden ones: they sit in the smallest print and, unlike listed fees, there is no printed subtotal to check them against.
+- **The phone photo was as readable as the clean scan** at 150 dpi: the engine copes with moderate blur, noise and tilt. Resolution is what breaks it.
+  (The first version of the "hard" setting was 100 dpi, worse than a phone camera, and gave results mostly noise; it was kept as "poor" and a realistic
+  "phone" level added after the first look at the results.)
+- **Small samples.** 15 quotes per row: one or two quotes either way is noise (clean scans were exact on 13, 13 and 12 of 15 in three runs).
+- **Everything was written by one person**, in a handful of layouts and a few dozen ways of wording the terms. Real vendors' quotations vary far more;
+  expect lower accuracy on them. The page shows the lines it read so a person can check.
+- No run used a photograph of a real document. The tilt and perspective were simulated.
+
+## Contract checker results (Step 9)
+
+Produced by `python eval_contracts.py final ...` (saved as `runs/step9_contracts_final_<mode>_<time>.json`). Real contracts are
+confidential, so the contracts are made up by `generate_contracts.py`: a 12 to 16 clause supply agreement in which three to six of the twelve
+risks of `data/contract_playbook.txt` (K1 to K12) are planted, either by a risky wording or, for K4 (no late-payment interest) and K11 (no limit on
+liability), by leaving the clause out. The answer key says what was planted, where, and whom it exposes. Every other clause is safe, so false alarms
+are counted exactly, and some safe clauses are written with the same words as risky ones ("does not renew automatically", "nothing here limits
+liability for fraud, but all other liability shall not exceed ...").
+
+Each clause has several wordings. The keyword rules were built around the "seen" wordings (seeds 100 to 199). The "unseen" wordings
+were written afterwards, by the same person, to see what happens when the same risk is put in other words. All results below are on
+seeds not used to build anything (300 to 329 and 400 to 419).
+
+Three ways of checking were compared: **rules** (keywords, numbers and negations), **model** (the language model alone, `openai/gpt-oss-120b` on Groq, with
+its answers checked against the contract) and **hybrid** (both). The model must quote one sentence of the clause it flags; a finding whose words are
+not in that clause, a clause number that does not exist or a risk id that is not in the playbook is dropped, and severity, who is exposed and the
+advice come from the playbook, not from the model. Payment limits (45 days, 60 days, 20% advance) are applied by the code to the numbers the
+model read.
+
+| Contracts | Planted risks | Rules | Model | Hybrid |
+|---|---|---|---|---|
+| 10, wordings the rules were built around (seeds 300 to 309) | 46 | found 46 (100%), 0 false alarms | not run | found 46 (100%), 1 false alarm |
+| 20, other wordings (seeds 310 to 329) | 77 | found 24 (31%), 19 false alarms | found 73 (95%), 4 false alarms | found 75 (97%), 1 false alarm |
+| 20 clean contracts, other wordings (seeds 400 to 419) | 0 | 32 false alarms | 0 false alarms | 0 false alarms |
+
+In the 20 contracts with other wordings there are 234 safe clauses; no run flagged a safe clause. Every false alarm is a "missing clause"
+alarm (the rules cannot tell that a differently worded late-payment or liability clause is there) or a second label on a clause that
+really is risky (the model also called a charges clause a price change, K6, as well as open-ended charges, K9). Of the findings the rules
+and the model both made, severity (K3) and the side exposed (K7) were right every time. The model alone used about 1,700 tokens a contract, so a
+20-contract run costs about 35,000 of the 200,000 free tokens a day.
+
+Found, by risk, with other wordings (77 planted):
+
+| | K1 | K2 | K3 | K4 | K5 | K6 | K7 | K8 | K9 | K10 | K11 | K12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Planted | 4 | 7 | 7 | 5 | 4 | 9 | 7 | 7 | 3 | 9 | 8 | 7 |
+| Rules | 0 | 0 | 0 | 2 | 0 | 0 | 7 | 0 | 0 | 0 | 8 | 7 |
+| Model | 4 | 5 | 7 | 5 | 4 | 9 | 7 | 7 | 3 | 9 | 8 | 5 |
+| Hybrid | 4 | 5 | 7 | 5 | 4 | 9 | 7 | 7 | 3 | 9 | 8 | 7 |
+
+What this does and does not show:
+- **Keyword rules are exact on the wordings they were built around and brittle on any other.** 100% on the seen wordings in every
+  run (436 of 436 in 100 design contracts), but only 24 of 77 on the same risks in other words, and most of those were the risks that
+  do not depend on wording (payment days and advance, the missing clauses, foreign law). On a first look at 100 contracts in other wordings, before any fix,
+  the rules found 105 of 430 (24%) and raised 161 false alarms on 100 clean contracts. That is the main negative result of this step.
+- **The language model understands the other wordings but is not a judge.** It missed two of the seven broad indemnities (K2, which the rules
+  missed too) and two of the seven foreign-law clauses (K12, which the rules caught), and it sometimes gives a clause a second, overlapping label. Checking its
+  quotes against the contract removed nothing in these runs (it did not invent any), but the check is there because a model can.
+- **Missing-clause findings need the model or a person.** Rules alone reported a late-payment or liability clause as missing 19 times in
+  contracts that had one (and 32 times in the 20 clean contracts), because they could not recognise it in other words. With the model's help there were none.
+- **All wordings were written by one person.** Real contracts are longer, use legal phrases and spread one idea over several clauses; expect lower
+  recall on them. 12 risks and three kinds of exposure are a small playbook, not a legal review, and the checker is advice, not legal advice.
+- **Changes made after looking at results, each general:** the first look showed foreign law written as "England law shall apply" and a liability
+  cap not being recognised when the only "liability" clause was an indemnity, so the foreign-law rule now also looks for foreign places in a law
+  or court clause, and a flagged unlimited-liability clause only cancels the "no cap" finding when it is a liability clause. The final seeds
+  were generated after these changes.
+- **Long contracts** are sent to the model in pieces of about 9,000 characters (free plans allow about 8,000 tokens a minute) and the answers are
+  put together; this is tested with a stand-in model, not measured with a real one.
+- **Not measured:** the local model (`qwen2.5:7b-instruct` on Ollama) on the contracts, and anything on scanned contracts (the page reads them with the
+  same OCR as quotations, and numbering may be lost).
+
+## Quote reader and contract check in the app (Step 9)
+
+| Page | Who | What the person sees |
+|---|---|---|
+| Quote reader | Procurement Officer, Finance Head | Upload PDFs, scans, photos or text (or pick a sample), optionally type the budget. For each quotation: the vendor's own total, the hidden fees, and the total cost; a warning that lists the fees the vendor's total leaves out; the items, and a table of fees with why each was counted as listed or hidden; payment terms checked against B3 and B4; the budget check (B1); any warning (a total that could not be reproduced, a GST rate worked out from the totals); and the lines that were read, so a person can compare them with the file. With two or more, a table ranked by total cost, and a warning when the cheapest vendor total is not the cheapest quotation (B2) |
+| Contract check | everyone | Paste the text, upload a file or pick a sample; tick whether to ask the language model as well (off by default for a hosted model, because it sends the contract text there); findings for the person's own side, and a tick to see the other side's too. A table of severity, risk, clause and who is exposed, and for each finding what the contract says, why it matters, the handbook rule where there is one, and safer wording |
+| My purchases | Procurement Officer | An optional quotation on a purchase request: its one-time fees (listed and hidden) are stored with the deal and count against the budget in the Buyer AI's budget check (B1). Recurring fees and tax are not added there |
+
+Design decisions and limits:
+- **Buyer side only for the quote reader**, because the page asks for the private budget; a test checks the menus. Everyone checks contracts.
+- **Advice only.** Nothing here changes what the agents may offer. The quote reader's numbers are tools.total_cost on what it read, and the page shows the lines it read.
+- **Scans are only as good as the picture.** The page shows the OCR confidence and, when the quotation's own total cannot be reproduced from what was read,
+  a warning. Only the first 5 pages of a scanned PDF are read.
+- **OCR runs on the CPU in about 2 seconds a page** (RapidOCR). PaddleOCR is available through `DEALBRIDGE_OCR_ENGINE=paddle` but is much slower on a CPU
+  and needs its own Python environment.
 
 ## Numbers the report and slides promise
 

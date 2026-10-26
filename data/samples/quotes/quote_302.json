@@ -1,0 +1,84 @@
+{
+ "vendor": "Chamundi Electronics",
+ "layout": "proforma",
+ "qty": 46,
+ "list_price": 61000.0,
+ "items": [
+  {
+   "description": "Projector 4000 lumen",
+   "qty": 46,
+   "list_price": 61000.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 2581520.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 9100.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 1600.0,
+   "recurring": true,
+   "billing": "monthly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 30,
+ "years": 2,
+ "headline_total": 3102243.6,
+ "true_total": 3102243.6,
+ "seed": 302,
+ "spec": {
+  "seed": 302,
+  "layout": "proforma",
+  "vendor": "Chamundi Electronics",
+  "address": "No. 24, Gokulam 3rd Stage, Mysuru 570018",
+  "number": "Q-9274",
+  "date": "05/03/2026",
+  "items": [
+   [
+    "Projector 4000 lumen",
+    46,
+    61000.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation charges",
+    "amount": 9100.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 2
+   },
+   {
+    "category": "support",
+    "label": "Support & maintenance",
+    "amount": 1600.0,
+    "recurring": true,
+    "billing": "monthly",
+    "hidden": false,
+    "sentence": 5
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 30,
+  "years": 2,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "verdana",
+  "variant": 650
+ }
+}

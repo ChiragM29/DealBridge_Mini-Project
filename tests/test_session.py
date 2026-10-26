@@ -76,6 +76,20 @@ def test_a_deal_needs_a_positive_quantity_and_budget(store, qty, budget):
         Engine(store, StubIndex(), StubIndex()).new_deal(1, 1, qty, budget)
 
 
+def test_fees_from_a_vendor_quotation_are_stored_and_count_against_the_buyers_budget(store):
+    engine = Engine(store, StubIndex(), StubIndex(), use_llm_explanations=False)
+    deal_id = engine.new_deal(customer_id=3, product_id=1, qty=10, budget=600_000, one_time_fees=62_000)
+    s = store.load(deal_id)
+    assert s.scenario.one_time_fees == 62_000
+    assert engine.new_deal(customer_id=3, product_id=1, qty=10, budget=600_000) and store.load(deal_id + 1).scenario.one_time_fees == 0
+    # 10 laptops at 60,000 less 8% = 5,52,000, plus the 62,000 of fees, is above a 6,00,000 budget, while 5,52,000 alone is not: the buyer rule B1 sees the fees
+    from rules import check_buyer_offer
+    assert "budget" in {v.rule for v in check_buyer_offer(offer(8, 0, 60), s.scenario.budget, "low", s.scenario.one_time_fees)}
+    assert "budget" not in {v.rule for v in check_buyer_offer(offer(8, 0, 60), s.scenario.budget, "low", 0)}
+    with pytest.raises(ValueError):
+        engine.new_deal(customer_id=3, product_id=1, qty=10, budget=600_000, one_time_fees=-1)
+
+
 def test_unknown_deal_or_customer(store):
     with pytest.raises(KeyError):
         store.load(999)

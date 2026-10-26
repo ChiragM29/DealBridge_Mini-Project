@@ -1,0 +1,116 @@
+{
+ "vendor": "Sri Lakshmi Computers",
+ "layout": "table",
+ "qty": 44,
+ "list_price": 17000.0,
+ "items": [
+  {
+   "description": "Wi-Fi 6 access point",
+   "qty": 44,
+   "list_price": 17000.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 688160.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 11400.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 5700.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "training",
+   "amount": 4900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 1200.0,
+   "recurring": true,
+   "billing": "monthly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 15,
+ "years": 2,
+ "headline_total": 871972.8,
+ "true_total": 871972.8,
+ "seed": 305,
+ "spec": {
+  "seed": 305,
+  "layout": "table",
+  "vendor": "Sri Lakshmi Computers",
+  "address": "No. 41, KRS Road, Mysuru 570022",
+  "number": "Q-4607",
+  "date": "20/11/2026",
+  "items": [
+   [
+    "Wi-Fi 6 access point",
+    44,
+    17000.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation charges",
+    "amount": 11400.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 2
+   },
+   {
+    "category": "delivery",
+    "label": "Delivery and freight",
+    "amount": 5700.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   },
+   {
+    "category": "training",
+    "label": "Training for two staff",
+    "amount": 4900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   },
+   {
+    "category": "support",
+    "label": "Support & maintenance",
+    "amount": 1200.0,
+    "recurring": true,
+    "billing": "monthly",
+    "hidden": false,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 15,
+  "years": 2,
+  "money": "western",
+  "currency": "Rs",
+  "font": "tahoma",
+  "variant": 257
+ }
+}

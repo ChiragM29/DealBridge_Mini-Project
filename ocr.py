@@ -5,12 +5,16 @@ quotation arrived. OCR returns separate boxes of text; they are straightened (a 
 the same row are joined into one line, with a wider gap kept between table columns.
 
   digital PDF  : the text is read straight out of the file with PyMuPDF; no OCR, so it is exact.
-  scan / photo : RapidOCR runs the PP-OCR models (the system PaddleOCR is built on) through ONNX Runtime, on the CPU.
+  scan / photo : RapidOCR runs the PP-OCR models (the system PaddleOCR is built on) through ONNX Runtime, on the CPU. PaddleOCR itself
+                 can be used instead (engine "paddle"): it needs its own Python environment, see PADDLE_PYTHON and ocr_paddle_worker.py.
   scanned PDF  : its pages are drawn as pictures and read like any other scan.
 """
 import io
+import json
 import math
 import os
+import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -22,8 +26,10 @@ from PIL import Image
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 MIN_TEXT_CHARS = 40  # a PDF with less text than this is treated as a scan
 RENDER_DPI = 150  # for the pages of a scanned PDF
+MAX_SCANNED_PAGES = 5  # a scanned PDF is read page by page with OCR, which takes seconds a page: only the first few are read
 MIN_OCR_HEIGHT = 1600  # smaller pictures are enlarged to about this many pixels tall before reading
 LINE_TOLERANCE = 0.6  # two boxes are on one row when their centres differ by less than this many box heights
+PADDLE_PYTHON = os.getenv("PADDLE_OCR_PYTHON", r"C:\dbocr\Scripts\python.exe")  # a Python that has paddlepaddle and paddleocr installed
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,7 @@ def pdf_images(source, dpi: int = RENDER_DPI) -> list[Image.Image]:
     import pymupdf
     doc = pymupdf.open(stream=source, filetype="pdf") if isinstance(source, (bytes, bytearray)) else pymupdf.open(str(source))
     with doc:
-        return [Image.open(io.BytesIO(page.get_pixmap(dpi=dpi).tobytes("png"))).convert("RGB") for page in doc]
+        return [Image.open(io.BytesIO(page.get_pixmap(dpi=dpi).tobytes("png"))).convert("RGB") for page in list(doc)[:MAX_SCANNED_PAGES]]
 
 
 # ---------------------------------------------------------------------------------------------- OCR
@@ -135,18 +141,66 @@ def ocr_available() -> bool:
         return False
 
 
-def ocr_boxes(image: Image.Image, enlarge: bool = True) -> tuple[list[Box], float | None]:
-    """Run OCR on a picture. Returns straightened boxes and the mean confidence."""
+class _PaddleWorker:
+    """PaddleOCR running in another process (loading its models takes seconds, so it is started once and reused)."""
+
+    def __init__(self):
+        script = Path(__file__).with_name("ocr_paddle_worker.py")
+        self.process = subprocess.Popen([PADDLE_PYTHON, str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        text=True, encoding="utf8")
+        for _ in range(200):  # the models may print progress lines before they are ready
+            line = self.process.stdout.readline()
+            if line.strip() == "ready":
+                return
+            if not line:
+                break
+        raise RuntimeError("PaddleOCR did not start; check PADDLE_OCR_PYTHON")
+
+    def read(self, image_path: str) -> dict:
+        self.process.stdin.write(image_path + "\n")
+        self.process.stdin.flush()
+        for _ in range(200):
+            line = self.process.stdout.readline()
+            if line.startswith("{"):
+                return json.loads(line)
+            if not line:
+                break
+        raise RuntimeError("PaddleOCR stopped while reading a picture")
+
+
+@lru_cache(maxsize=1)
+def _paddle_worker() -> _PaddleWorker:
+    return _PaddleWorker()
+
+
+def paddle_available() -> bool:
+    return Path(PADDLE_PYTHON).exists()
+
+
+def ocr_boxes(image: Image.Image, enlarge: bool = True, engine: str | None = None) -> tuple[list[Box], float | None]:
+    """Run OCR on a picture. Returns straightened boxes and the mean confidence. engine: "rapidocr" (default) or "paddle";
+    the environment variable DEALBRIDGE_OCR_ENGINE sets the default."""
+    engine = engine or os.getenv("DEALBRIDGE_OCR_ENGINE", "rapidocr")
     image = image.convert("RGB")
     scale = 1.0
     if enlarge and image.height < MIN_OCR_HEIGHT:
         scale = MIN_OCR_HEIGHT / image.height
         image = image.resize((round(image.width * scale), MIN_OCR_HEIGHT), Image.LANCZOS)
-    result = _rapid_engine()(np.asarray(image)[:, :, ::-1])  # the engine expects BGR
-    if result.boxes is None or len(result.boxes) == 0:
+    if engine == "paddle":
+        with tempfile.TemporaryDirectory() as tmp:
+            file = str(Path(tmp) / "page.png")
+            image.save(file)
+            found = _paddle_worker().read(file)
+        texts, scores, boxes = found["texts"], found["scores"], found["polys"]
+    elif engine == "rapidocr":
+        result = _rapid_engine()(np.asarray(image)[:, :, ::-1])  # the engine expects BGR
+        texts, scores, boxes = (list(result.txts), [float(s) for s in result.scores], list(result.boxes)) if result.boxes is not None else ([], [], [])
+    else:
+        raise ValueError("engine must be 'rapidocr' or 'paddle'")
+    if not len(boxes):
         return [], None
-    polygons = [np.asarray(p, dtype=float) / scale for p in result.boxes]
-    return _straighten(polygons, list(result.txts), [float(s) for s in result.scores]), float(np.mean(result.scores))
+    polygons = [np.asarray(p, dtype=float) / scale for p in boxes]
+    return _straighten(polygons, texts, scores), float(np.mean(scores))
 
 
 def skew_angle(polygons: list[np.ndarray]) -> float:
@@ -178,8 +232,13 @@ def _straighten(polygons: list[np.ndarray], texts: list[str], scores: list[float
 
 # ---------------------------------------------------------------------------------------------- one entry point
 
-def read_lines(source, name: str = "") -> Reading:
-    """Read a quotation. source: a file path, or the bytes of an uploaded file (then name tells the type)."""
+def engine_name(engine: str | None = None) -> str:
+    return "PaddleOCR" if (engine or os.getenv("DEALBRIDGE_OCR_ENGINE", "rapidocr")) == "paddle" else "RapidOCR (PP-OCR on ONNX Runtime)"
+
+
+def read_lines(source, name: str = "", engine: str | None = None) -> Reading:
+    """Read a quotation. source: a file path, or the bytes of an uploaded file (then name tells the type).
+    engine: "rapidocr" or "paddle" for a scan; the default is DEALBRIDGE_OCR_ENGINE, or rapidocr."""
     start = time.time()
     if isinstance(source, (str, Path, os.PathLike)):
         name = name or str(source)
@@ -199,13 +258,16 @@ def read_lines(source, name: str = "") -> Reading:
         return Reading(tuple(ln for ln in data.decode("utf8", "replace").splitlines() if ln.strip()), "text", time.time() - start, 1)
     else:
         raise ValueError(f"cannot read a {suffix or 'file without a type'} quotation; use a PDF, a picture or plain text")
-    if not ocr_available():
+    if (engine or os.getenv("DEALBRIDGE_OCR_ENGINE", "rapidocr")) == "paddle":
+        if not paddle_available():
+            raise RuntimeError(f"PaddleOCR is not set up: there is no Python at {PADDLE_PYTHON} (see README, Step 9).")
+    elif not ocr_available():
         raise RuntimeError("This looks like a scan, and the OCR tools are not installed (pip install rapidocr).")
     lines, confidences = [], []
     for image in images:
-        boxes, confidence = ocr_boxes(image)
+        boxes, confidence = ocr_boxes(image, engine=engine)
         lines += group_lines(boxes)
         if confidence is not None:
             confidences.append(confidence)
-    return Reading(tuple(lines), "ocr", time.time() - start, len(images), "RapidOCR (PP-OCR on ONNX Runtime)",
+    return Reading(tuple(lines), "ocr", time.time() - start, len(images), engine_name(engine),
                    float(np.mean(confidences)) if confidences else None)

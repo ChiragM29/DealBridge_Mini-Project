@@ -1,0 +1,156 @@
+{
+ "seed": 313,
+ "supplier": "Nandi Computers",
+ "customer": "Tunga Engineering Works",
+ "risks_planted": [
+  "K3",
+  "K6",
+  "K11",
+  "K2"
+ ],
+ "planted": [
+  {
+   "risk": "K6",
+   "clause": 3,
+   "missing": false,
+   "exposes": "buyer",
+   "unseen": true
+  },
+  {
+   "risk": "K3",
+   "clause": 7,
+   "missing": false,
+   "exposes": "buyer",
+   "unseen": true,
+   "severity": "high"
+  },
+  {
+   "risk": "K2",
+   "clause": 10,
+   "missing": false,
+   "exposes": "both",
+   "unseen": true
+  },
+  {
+   "risk": "K11",
+   "clause": null,
+   "missing": true,
+   "exposes": "both",
+   "unseen": false
+  }
+ ],
+ "clauses": [
+  {
+   "number": 1,
+   "section": "parties",
+   "heading": "Parties and Purpose",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  },
+  {
+   "number": 2,
+   "section": "supply",
+   "heading": "Supply and Delivery",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  },
+  {
+   "number": 3,
+   "section": "price",
+   "heading": "Price",
+   "kind": "risky",
+   "risk": "K6",
+   "unseen": true
+  },
+  {
+   "number": 4,
+   "section": "charges",
+   "heading": "Charges and Taxes",
+   "kind": "safe",
+   "risk": null,
+   "unseen": true
+  },
+  {
+   "number": 5,
+   "section": "payment",
+   "heading": "Payment",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  },
+  {
+   "number": 6,
+   "section": "late_payment",
+   "heading": "Late Payment",
+   "kind": "safe",
+   "risk": null,
+   "unseen": true
+  },
+  {
+   "number": 7,
+   "section": "term",
+   "heading": "Term and Renewal",
+   "kind": "risky",
+   "risk": "K3",
+   "unseen": true
+  },
+  {
+   "number": 8,
+   "section": "termination",
+   "heading": "Termination",
+   "kind": "safe",
+   "risk": null,
+   "unseen": true
+  },
+  {
+   "number": 9,
+   "section": "warranty",
+   "heading": "Warranty",
+   "kind": "safe",
+   "risk": null,
+   "unseen": true
+  },
+  {
+   "number": 10,
+   "section": "indemnity",
+   "heading": "Indemnity",
+   "kind": "risky",
+   "risk": "K2",
+   "unseen": true
+  },
+  {
+   "number": 11,
+   "section": "confidentiality",
+   "heading": "Confidentiality",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  },
+  {
+   "number": 12,
+   "section": "force_majeure",
+   "heading": "Force Majeure",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  },
+  {
+   "number": 13,
+   "section": "law",
+   "heading": "Governing Law and Disputes",
+   "kind": "safe",
+   "risk": null,
+   "unseen": true
+  },
+  {
+   "number": 14,
+   "section": "general",
+   "heading": "General",
+   "kind": "safe",
+   "risk": null,
+   "unseen": false
+  }
+ ]
+}

@@ -1,0 +1,84 @@
+{
+ "vendor": "Tunga Systems",
+ "layout": "plain",
+ "qty": 42,
+ "list_price": 40000.0,
+ "items": [
+  {
+   "description": "CCTV camera kit 8 channel",
+   "qty": 42,
+   "list_price": 40000.0
+  }
+ ],
+ "discount_percent": 5.0,
+ "net_subtotal": 1596000.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 9800.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 19000.0,
+   "recurring": true,
+   "billing": "yearly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 12.0,
+ "tax_included": true,
+ "advance_percent": 50.0,
+ "payment_days": 30,
+ "years": 1,
+ "headline_total": 1624800.0,
+ "true_total": 1624800.0,
+ "seed": 308,
+ "spec": {
+  "seed": 308,
+  "layout": "plain",
+  "vendor": "Tunga Systems",
+  "address": "No. 98, 2nd Cross, Hebbal, Mysuru 570024",
+  "number": "Q-8976",
+  "date": "13/02/2026",
+  "items": [
+   [
+    "CCTV camera kit 8 channel",
+    42,
+    40000.0
+   ]
+  ],
+  "discount_percent": 5.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation charges",
+    "amount": 9800.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 2
+   },
+   {
+    "category": "support",
+    "label": "Annual maintenance contract",
+    "amount": 19000.0,
+    "recurring": true,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   }
+  ],
+  "tax_percent": 12.0,
+  "tax_included": true,
+  "advance_percent": 50.0,
+  "payment_days": 30,
+  "years": 1,
+  "money": "western",
+  "currency": "₹",
+  "font": "courier",
+  "variant": 960
+ }
+}

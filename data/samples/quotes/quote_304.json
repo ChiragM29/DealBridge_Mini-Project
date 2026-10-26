@@ -1,0 +1,100 @@
+{
+ "vendor": "Anjana Networks Pvt Ltd",
+ "layout": "ledger",
+ "qty": 35,
+ "list_price": 37000.0,
+ "items": [
+  {
+   "description": "Tablet 10 inch",
+   "qty": 35,
+   "list_price": 37000.0
+  }
+ ],
+ "discount_percent": 12.0,
+ "net_subtotal": 1139600.0,
+ "fees": [
+  {
+   "category": "delivery",
+   "amount": 1500.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "training",
+   "amount": 5900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 2700.0,
+   "recurring": true,
+   "billing": "monthly",
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 20.0,
+ "payment_days": 15,
+ "years": 1,
+ "headline_total": 1391692.0,
+ "true_total": 1391692.0,
+ "seed": 304,
+ "spec": {
+  "seed": 304,
+  "layout": "ledger",
+  "vendor": "Anjana Networks Pvt Ltd",
+  "address": "No. 31, 2nd Cross, Hebbal, Mysuru 570023",
+  "number": "Q-9056",
+  "date": "04/03/2026",
+  "items": [
+   [
+    "Tablet 10 inch",
+    35,
+    37000.0
+   ]
+  ],
+  "discount_percent": 12.0,
+  "fees": [
+   {
+    "category": "delivery",
+    "label": "Cartage",
+    "amount": 1500.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 4
+   },
+   {
+    "category": "training",
+    "label": "Staff orientation",
+    "amount": 5900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 1
+   },
+   {
+    "category": "support",
+    "label": "Service plan",
+    "amount": 2700.0,
+    "recurring": true,
+    "billing": "monthly",
+    "hidden": false,
+    "sentence": 3
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 20.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "western",
+  "currency": "INR",
+  "font": "segoeui",
+  "variant": 975
+ }
+}

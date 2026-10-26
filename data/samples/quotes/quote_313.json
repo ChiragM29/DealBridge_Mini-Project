@@ -1,0 +1,84 @@
+{
+ "vendor": "Brindavan Software Services",
+ "layout": "plain",
+ "qty": 39,
+ "list_price": 10500.0,
+ "items": [
+  {
+   "description": "Wi-Fi 6 access point",
+   "qty": 39,
+   "list_price": 10500.0
+  }
+ ],
+ "discount_percent": 5.0,
+ "net_subtotal": 389025.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 8900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "delivery",
+   "amount": 5300.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 28.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 15,
+ "years": null,
+ "headline_total": 504736.0,
+ "true_total": 516128.0,
+ "seed": 313,
+ "spec": {
+  "seed": 313,
+  "layout": "plain",
+  "vendor": "Brindavan Software Services",
+  "address": "No. 65, Vijayanagar 2nd Stage, Mysuru 570029",
+  "number": "Q-4803",
+  "date": "17/04/2026",
+  "items": [
+   [
+    "Wi-Fi 6 access point",
+    39,
+    10500.0
+   ]
+  ],
+  "discount_percent": 5.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation charges",
+    "amount": 8900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 5
+   },
+   {
+    "category": "delivery",
+    "label": "Delivery charges",
+    "amount": 5300.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 3
+   }
+  ],
+  "tax_percent": 28.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "courier",
+  "variant": 245
+ }
+}

@@ -260,13 +260,16 @@ class Engine:
 
     # ---- creating a deal
     def new_deal(self, customer_id: int, product_id: int, qty: int, budget: float, buyer_mode: str = "ai",
-                 seller_mode: str = "ai", created_by: str = "", max_rounds: int = 5, escalate_borderline: bool = True) -> int:
-        if qty <= 0 or budget <= 0:
-            raise ValueError("quantity and budget must be positive")
+                 seller_mode: str = "ai", created_by: str = "", max_rounds: int = 5, escalate_borderline: bool = True,
+                 one_time_fees: float = 0.0) -> int:
+        """Start a deal. one_time_fees: installation, delivery and similar fees the buyer will pay on top of the price (from the vendor's
+        quotation); they count against the buyer's budget (B1)."""
+        if qty <= 0 or budget <= 0 or one_time_fees < 0:
+            raise ValueError("quantity and budget must be positive and fees cannot be negative")
         customer = self.store.lookup("customers", "customer_id", customer_id)
         product = self.store.lookup("products", "product_id", product_id)
         scenario = Scenario(customer["name"], customer["risk_level"], product["name"], int(qty), float(product["list_price"]),
-                            float(product["unit_cost"]), float(budget))
+                            float(product["unit_cost"]), float(budget), one_time_fees=float(one_time_fees))
         return self.store.create(scenario, customer_id, product_id, {"seller": seller_mode, "buyer": buyer_mode},
                                  created_by, max_rounds, escalate_borderline)
 

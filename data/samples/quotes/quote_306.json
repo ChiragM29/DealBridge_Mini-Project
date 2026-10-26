@@ -1,0 +1,110 @@
+{
+ "vendor": "Kabini Networks",
+ "layout": "letter",
+ "qty": 5,
+ "list_price": 37500.0,
+ "items": [
+  {
+   "description": "Projector 4000 lumen",
+   "qty": 5,
+   "list_price": 37500.0
+  },
+  {
+   "description": "Carry case",
+   "qty": 5,
+   "list_price": 1700.0
+  }
+ ],
+ "discount_percent": 10.0,
+ "net_subtotal": 176400.0,
+ "fees": [
+  {
+   "category": "delivery",
+   "amount": 4100.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "setup",
+   "amount": 8800.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "support",
+   "amount": 5700.0,
+   "recurring": true,
+   "billing": "quarterly",
+   "hidden": true
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 15,
+ "years": 1,
+ "headline_total": 218536.0,
+ "true_total": 250278.0,
+ "seed": 306,
+ "spec": {
+  "seed": 306,
+  "layout": "letter",
+  "vendor": "Kabini Networks",
+  "address": "No. 117, 2nd Cross, Hebbal, Mysuru 570023",
+  "number": "Q-4394",
+  "date": "05/03/2026",
+  "items": [
+   [
+    "Projector 4000 lumen",
+    5,
+    37500.0
+   ],
+   [
+    "Carry case",
+    5,
+    1700.0
+   ]
+  ],
+  "discount_percent": 10.0,
+  "fees": [
+   {
+    "category": "delivery",
+    "label": "Freight & transport",
+    "amount": 4100.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 3
+   },
+   {
+    "category": "setup",
+    "label": "Set-up and configuration",
+    "amount": 8800.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 5
+   },
+   {
+    "category": "support",
+    "label": "Annual maintenance contract",
+    "amount": 5700.0,
+    "recurring": true,
+    "billing": "quarterly",
+    "hidden": true,
+    "sentence": 3
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "tahoma",
+  "variant": 997
+ }
+}

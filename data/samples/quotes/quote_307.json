@@ -1,0 +1,84 @@
+{
+ "vendor": "Brindavan Software Services",
+ "layout": "proforma",
+ "qty": 39,
+ "list_price": 200500.0,
+ "items": [
+  {
+   "description": "Rack server 1U",
+   "qty": 39,
+   "list_price": 200500.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 7193940.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 7900.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "setup",
+   "amount": 3300.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 5.0,
+ "tax_included": false,
+ "advance_percent": 25.0,
+ "payment_days": 15,
+ "years": null,
+ "headline_total": 7565397.0,
+ "true_total": 7565397.0,
+ "seed": 307,
+ "spec": {
+  "seed": 307,
+  "layout": "proforma",
+  "vendor": "Brindavan Software Services",
+  "address": "No. 68, Vijayanagar 2nd Stage, Mysuru 570023",
+  "number": "Q-5496",
+  "date": "24/11/2026",
+  "items": [
+   [
+    "Rack server 1U",
+    39,
+    200500.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "On-site installation",
+    "amount": 7900.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 3
+   },
+   {
+    "category": "setup",
+    "label": "Configuration charges",
+    "amount": 3300.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 5.0,
+  "tax_included": false,
+  "advance_percent": 25.0,
+  "payment_days": 15,
+  "years": 1,
+  "money": "indian",
+  "currency": "₹",
+  "font": "tahoma",
+  "variant": 201
+ }
+}
