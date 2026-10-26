@@ -324,3 +324,11 @@ def test_the_ocr_engine_can_be_chosen_and_a_missing_paddleocr_gives_a_clear_mess
         ocr.read_lines(tmp_path / "blank.jpg", engine="paddle")
     with pytest.raises(ValueError):
         ocr.ocr_boxes(Image.new("RGB", (300, 200), "white"), engine="tesseract")
+
+
+def test_the_product_name_keeps_its_own_numbers_and_comes_from_the_item_line():
+    assert read_quote(TABLE).items[0].description == "CCTV camera kit 8 channel"
+    assert read_quote(["V", "Wi-Fi 6 access point  6  10,500  63,000"]).items[0].description == "Wi-Fi 6 access point"
+    assert read_quote(["V", "Supply of Business laptop 14 inch, 12 Nos @ 60,000  7,20,000"]).items[0].description == "Supply of Business laptop 14 inch"
+    plain = read_quote(["V", "Item: Projector 4000 lumen", "Quantity: 9", "Unit price: Rs 53,000", "Item: Carry case", "Quantity: 9", "Unit price: Rs 800"])
+    assert [(i.description, i.qty, i.list_price) for i in plain.items] == [("Projector 4000 lumen", 9, 53000), ("Carry case", 9, 800)]

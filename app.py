@@ -639,7 +639,7 @@ def quote_card(name: str, reading, quote, budget: float | None) -> None:
                 st.success(f"The total cost is within your budget of {rupees(budget)} (B1).")
             else:
                 st.error(f"The total cost is {rupees(quote.total_cost() - budget)} over your budget of {rupees(budget)} (B1).")
-        if quote.payment_days is not None and quote.payment_days < policy.min_payment_days:
+        if quote.payment_days is not None and quote.advance_percent != 100 and quote.payment_days < policy.min_payment_days:  # all in advance: no days to count
             st.warning(f"Payment within {quote.payment_days} days is sooner than the {policy.min_payment_days} days policy B3 allows.")
         if quote.advance_percent is not None and quote.advance_percent > policy.max_advance_percent:
             st.warning(f"An advance of {quote.advance_percent:g}% is more than the {policy.max_advance_percent:g}% policy B4 allows.")
@@ -652,7 +652,7 @@ def quote_card(name: str, reading, quote, budget: float | None) -> None:
                                         "After discount (Rs)": st.column_config.NumberColumn(format="localized")})
         if quote.fees:
             st.dataframe(pd.DataFrame([{
-                "Fee": f.category, "Amount (Rs)": f.amount, "Charged": "once" if not f.recurring else f"per {PERIOD_TEXT[f.billing]}",
+                "Fee": f.category, "Amount (Rs)": None if f.amount is None else round(f.amount), "Charged": "once" if not f.recurring else f"per {PERIOD_TEXT[f.billing]}",
                 "In the vendor's total?": "No: hidden" if f.hidden else "Yes", "Why": f.why, "Read from": f.source} for f in quote.fees]),
                 hide_index=True, width="stretch", column_config={"Amount (Rs)": st.column_config.NumberColumn(format="localized")})
         terms = []
@@ -696,8 +696,8 @@ def page_quote_reader(user: dict) -> None:
             st.error(f"{name}: {err}")
     if len(read) > 1:
         rows = quotes.compare({name: q for name, (_, q) in read.items()}, budget or None)
-        table = pd.DataFrame([{"Quotation": r["quote"], "Vendor": r["vendor"], "Vendor's own total (Rs)": r["headline"], "Hidden fees (Rs)": r["hidden"],
-                               "Total cost (Rs)": r["total"], **({"Within budget": "Yes" if r["within_budget"] else "No"} if budget else {})} for r in rows])
+        table = pd.DataFrame([{"Quotation": r["quote"], "Vendor": r["vendor"], "Vendor's own total (Rs)": round(r["headline"]), "Hidden fees (Rs)": round(r["hidden"]),
+                               "Total cost (Rs)": round(r["total"]), **({"Within budget": "Yes" if r["within_budget"] else "No"} if budget else {})} for r in rows])
         st.subheader("Compared on total cost")
         st.dataframe(table, hide_index=True, width="stretch", column_config={
             c: st.column_config.NumberColumn(format="localized") for c in ("Vendor's own total (Rs)", "Hidden fees (Rs)", "Total cost (Rs)")})

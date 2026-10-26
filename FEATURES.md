@@ -503,8 +503,12 @@ Design decisions and limits:
 - **Advice only.** Nothing here changes what the agents may offer. The quote reader's numbers are tools.total_cost on what it read, and the page shows the lines it read.
 - **Scans are only as good as the picture.** The page shows the OCR confidence and, when the quotation's own total cannot be reproduced from what was read,
   a warning. Only the first 5 pages of a scanned PDF are read.
-- **OCR runs on the CPU in about 2 seconds a page** (RapidOCR). PaddleOCR is available through `DEALBRIDGE_OCR_ENGINE=paddle` but is much slower on a CPU
-  and needs its own Python environment.
+- **OCR runs on the CPU in about 2 seconds a page** (RapidOCR). PaddleOCR is offered on the page, and through `DEALBRIDGE_OCR_ENGINE=paddle`, when its
+  environment exists; it is much slower on a CPU and needs its own Python environment.
+- **Checked in a real browser on 26 October 2026:** the Quote reader with two PDFs and a scan, the engine choice, the Contract check on a sample and the
+  quotation upload on My purchases. The check found three display faults the tests had missed, now fixed and tested: totals shown with stray decimals
+  ("670,428.8"), a product name that lost its own number ("Business laptop 14 inch" read as "Business laptop inch"), and a "payment within 0 days" warning on a
+  quotation that is paid wholly in advance.
 
 ## Numbers the report and slides promise
 

@@ -273,3 +273,16 @@ def test_paddleocr_is_offered_on_the_quote_reader_only_when_it_is_set_up_and_a_f
     radio.set_value(next(o for o in radio.options if o.startswith("PaddleOCR"))).run()
     at.multiselect[0].select("quote_301_clean.jpg").run()
     assert not at.exception and any("quote_301_clean.jpg" in e.value for e in at.error)
+
+
+def test_a_quote_paid_wholly_in_advance_is_not_warned_about_zero_days_and_the_tables_show_whole_rupees(web):
+    name = next(p.name for p in sorted((SAMPLES / "quotes").glob("quote_3*.pdf")) if key_of(p.name)["advance_percent"] == 100)
+    other = next(p.name for p in sorted((SAMPLES / "quotes").glob("quote_3*.pdf")) if p.name != name and key_of(p.name)["tax_percent"] != 18)
+    at = goto(logged_in(web, "procure"), "Quote reader")
+    at.multiselect[0].select(name).run()
+    at.multiselect[0].select(other).run()
+    warnings = " ".join(w.value for w in at.warning)
+    assert "B4" in warnings and "within 0 days" not in warnings
+    table = at.dataframe[0].value  # the comparison
+    for column in ("Vendor's own total (Rs)", "Hidden fees (Rs)", "Total cost (Rs)"):
+        assert all(float(v) == round(float(v)) for v in table[column])

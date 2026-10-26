@@ -252,8 +252,14 @@ def _item_from_row(unit: str) -> Item | None:
         best = _solve_quantity(unit, nums)
     if best is None:
         return None
-    description = re.sub(r"\s+", " ", re.sub(r"\b\d[\d,.]*\b|[@%]", " ", unit)).strip(" :-")
-    return Item(description, int(best[0]), best[1], best[2])
+    return Item(_describe(unit), int(best[0]), best[1], best[2])
+
+
+def _describe(unit: str) -> str:
+    """The product's name from a table row: the first cell with words in it, without a trailing "12 Nos @ 60,000"."""
+    cells = [c.strip() for c in re.split(r" {2,}", unit)]
+    cell = next((c for c in cells if re.search(r"[A-Za-z]{3}", c)), "")
+    return re.sub(r"[,\s]*\d+\s*(?:nos?\.?|units?|pcs)\b.*$|\s*@.*$", "", cell, flags=re.I).strip(" :-,")
 
 
 def _solve_quantity(unit: str, nums: list[Num]) -> tuple | None:
@@ -326,7 +332,7 @@ def _is_total(unit: str) -> bool:
 
 
 def _find_items(units: list[str], warnings: list[str]) -> tuple[list[Item], float]:
-    discount, items, from_rows, pending = None, [], [], None
+    discount, items, from_rows, pending, named = None, [], [], None, ""
     for u in units:
         if discount is None:
             discount = _discount_in(u)
@@ -335,13 +341,17 @@ def _find_items(units: list[str], warnings: list[str]) -> tuple[list[Item], floa
             qty, price = int(narrative.group(1)), parse_number(narrative.group(3))
             items.append(Item(narrative.group(2).strip(), qty, price, qty * price))
             continue
+        item_m = re.match(r"^item\s*:\s*(\S.*)$", u, re.I)
+        if item_m:
+            named = item_m.group(1).strip()
+            continue
         qty_m = re.match(r"^(?:quantity|qty)\s*[:=-]?\s*(\d+)\b", u, re.I)
         price_m = re.match(r"^(?:unit price|rate|price per unit|list price|price)\s*[:=-]?\s*(?:Rs\s*)?(\d[\d,.]*\d|\d)", u, re.I)
         if qty_m:
             pending = int(qty_m.group(1))
         elif price_m and pending and parse_number(price_m.group(1)):
-            items.append(Item("", pending, parse_number(price_m.group(1)), pending * parse_number(price_m.group(1))))
-            pending = None
+            items.append(Item(named, pending, parse_number(price_m.group(1)), pending * parse_number(price_m.group(1))))
+            pending, named = None, ""
         elif not TAX_WORDS.search(u) and not TOTAL_LINE.search(u):
             row = _item_from_row(u)
             if row:
