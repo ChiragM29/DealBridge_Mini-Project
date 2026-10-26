@@ -9,3 +9,6 @@ langgraph>=0.2
 xgboost>=3.4
 shap>=0.54
 prophet>=1.5
+pymupdf>=1.26,<2
+reportlab>=4.0
+rapidocr>=3.0
