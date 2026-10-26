@@ -499,8 +499,8 @@ def page_dashboard(user: dict) -> None:
     g, h = st.columns(2)
     g.metric("Pending payments", dashboard.money(k["pending_amount"]))
     h.metric("Overdue", dashboard.money(k["overdue_amount"]))
-    st.caption(f"{k['pending_count']} won deals are waiting for their balance and {k['overdue_count']} of them are past "
-               "the due date. Advances are counted as already received.")
+    st.caption(f"Won deals waiting for their balance: {k['pending_count']}, of which {k['overdue_count']} past the due date. "
+               "Advances are counted as already received.")
     if k["avg_days_late"] is not None:
         st.caption(f"Paid deals arrived {k['avg_days_late']:.1f} days after the due date on average.")
     st.subheader("Deals won and lost by month")
@@ -559,7 +559,8 @@ def cash_outlook() -> None:
                          "won": weekly["open_deals"] / 1e5})
     week_axis = alt.X("week:N", sort=None, title="week starting", axis=alt.Axis(labelAngle=-45))  # plain dates, in order
     bars = alt.Chart(data).mark_bar().encode(x=week_axis, y=alt.Y("total:Q", title="Rs lakh a week"))
-    line = alt.Chart(data).mark_line(point=True, color="#ff9900").encode(x=alt.X("week:N", sort=None), y="won:Q")
+    line = alt.Chart(data).mark_line(point=alt.OverlayMarkDef(color="#ff9900"), color="#ff9900").encode(
+        x=alt.X("week:N", sort=None), y="won:Q")
     st.altair_chart(bars + line, width="stretch")  # bars: expected in total; orange line: of which from deals already won
     st.caption("Bars: expected each week. Orange line: the part that comes from deals already won.")
 

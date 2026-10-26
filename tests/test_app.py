@@ -403,6 +403,7 @@ def test_the_dashboard_numbers_match_the_database(web):
     assert value > 10_000_000 and m["Value of won deals"] == f"Rs {value / 10_000_000:.2f} Cr"  # crore: it must fit on a card
     assert m["Pending payments"] == "Rs 0" and m["Overdue"] == "Rs 0"
     assert any("No payments are pending" in e.value for e in at.success)
+    assert any("Won deals waiting for their balance: 0, of which 0 past the due date." in c.value for c in at.caption)
 
 
 def test_a_deal_in_progress_and_a_finished_deal_move_the_numbers(web):
@@ -426,3 +427,4 @@ def test_a_deal_in_progress_and_a_finished_deal_move_the_numbers(web):
     table = at.dataframe[0].value
     assert table["Deal"].tolist() == [finished] and table["Balance (Rs)"].tolist() == [round(balance)]
     assert after["Overdue"] == "Rs 0"  # created today, so nothing is late yet
+    assert any("Won deals waiting for their balance: 1, of which 0 past the due date." in c.value for c in at.caption)  # one deal, no "1 deals"
