@@ -516,7 +516,8 @@ def page_dashboard(user: dict) -> None:
         st.info("No finished deals yet.")
     st.subheader("Payments still to arrive")
     if len(pending):
-        st.dataframe(pending, hide_index=True, width="stretch")
+        st.dataframe(pending, hide_index=True, width="stretch",
+                     column_config={"Balance (Rs)": st.column_config.NumberColumn(format="localized")})
     else:
         st.success("No payments are pending.")
     cash_outlook()
@@ -537,8 +538,12 @@ def cash_outlook() -> None:
     if not f["ok"]:
         st.info("No forecast for this date: " + f["reason"] + ".")
         return
-    st.caption(f"Made on Monday {f['origin']:%d %B %Y}, the first Monday on or after the date you chose, using only what was known then. "
-               "It is Prophet's usual weekly level, corrected by the won deals still waiting to be paid.")
+    if f["made_today"]:
+        when = f"Made today: the weeks start on Monday {f['origin']:%d %B %Y}, and everything known up to now is used."
+    else:
+        when = (f"Made on Monday {f['origin']:%d %B %Y}, the first Monday on or after the date you chose, "
+                "using only what was known then.")
+    st.caption(when + " It is Prophet's usual weekly level, corrected by the won deals still waiting to be paid.")
     for column, period in zip(st.columns(3), ("30 days", "60 days", "90 days")):
         column.metric(f"Next {period}", dashboard.money(f["totals"][period]))
     if "actual" in f:
@@ -550,9 +555,11 @@ def cash_outlook() -> None:
         st.info(f"Your history of past deals ends on {f['history_ends']:%d %B %Y}. A forecast made after that assumes no new sales "
                 "since then, so it looks low. Choose an earlier date to see how the forecast compares with what arrived.")
     weekly = f["weekly"]
-    data = pd.DataFrame({"week": weekly.index, "total": weekly["forecast"] / 1e5, "won": weekly["open_deals"] / 1e5})
-    bars = alt.Chart(data).mark_bar().encode(x=alt.X("week:T", title="week starting"), y=alt.Y("total:Q", title="Rs lakh a week"))
-    line = alt.Chart(data).mark_line(point=True, color="#ff9900").encode(x="week:T", y="won:Q")
+    data = pd.DataFrame({"week": [d.strftime("%d %b") for d in weekly.index], "total": weekly["forecast"] / 1e5,
+                         "won": weekly["open_deals"] / 1e5})
+    week_axis = alt.X("week:N", sort=None, title="week starting", axis=alt.Axis(labelAngle=-45))  # plain dates, in order
+    bars = alt.Chart(data).mark_bar().encode(x=week_axis, y=alt.Y("total:Q", title="Rs lakh a week"))
+    line = alt.Chart(data).mark_line(point=True, color="#ff9900").encode(x=alt.X("week:N", sort=None), y="won:Q")
     st.altair_chart(bars + line, width="stretch")  # bars: expected in total; orange line: of which from deals already won
     st.caption("Bars: expected each week. Orange line: the part that comes from deals already won.")
 

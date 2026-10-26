@@ -249,3 +249,37 @@ def test_with_no_deals_at_all_there_is_no_forecast_and_no_crash(tmp_path):
     assert ins.earliest_forecast_date() is None and ins.default_forecast_date() == date.today()
     f = ins.cash_forecast()
     assert f["ok"] is False and "no deals" in f["reason"] and f["history_ends"] is None
+
+
+# ----------------------------------------------- a forecast made today must count deals made today, on any weekday
+
+@pytest.mark.parametrize("today, first_week", [(date(2026, 10, 26), "2026-11-02"),   # a Monday
+                                               (date(2026, 10, 27), "2026-11-02"),   # a Tuesday
+                                               (date(2026, 10, 31), "2026-11-02"),   # a Saturday
+                                               (date(2026, 11, 1), "2026-11-02")])   # a Sunday
+def test_a_forecast_made_today_counts_deals_made_today_whatever_the_weekday(tmp_path, monkeypatch, today, first_week):
+    import insights
+
+    class FixedDay(date):
+        @classmethod
+        def today(cls):
+            return cls(today.year, today.month, today.day)
+
+    monkeypatch.setattr(insights, "date", FixedDay)
+    path = make_db(tmp_path)
+    ins = Insights(path)
+    deal = start_deal(path)
+    finish_as_won(path, deal, discount=5, advance=0, days=30)
+    con = db.connect(path)
+    con.execute("UPDATE deals SET created = ? WHERE deal_id = ?", (today.isoformat(), deal))
+    con.commit()
+    con.close()
+    f = ins.cash_forecast()
+    assert f["ok"] and f["made_today"] and f["origin"] == pd.Timestamp(first_week)
+    assert f["open_deals"] == pytest.approx(10 * 60000 * 0.95)  # the deal made today is known
+
+
+def test_a_forecast_for_a_past_monday_still_starts_on_that_monday_and_is_not_marked_as_made_today(seeded):
+    _, ins = seeded
+    f = ins.cash_forecast(date(2025, 9, 29))
+    assert f["origin"] == pd.Timestamp("2025-09-29") and f["made_today"] is False

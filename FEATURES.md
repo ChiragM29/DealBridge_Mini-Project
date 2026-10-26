@@ -348,6 +348,7 @@ Design decisions and limits:
 - **The sample history ends on 31 December 2025.** A forecast made from today would assume no sales since January and look low, so
   the forecast date opens on 29 September 2025, the latest date whose next 90 days the history still covers, with a note saying so.
   The date can be changed to any day from about 60 weeks after the history begins up to today.
+  A forecast made from today starts on the next Monday, so that every deal made up to now (today's included) is known; this was wrong on Mondays until 26 October 2026, when a test caught it.
 - The cut-offs that turn the credit chance into low / medium / high (0.35 and 0.65) and the 20-day definition of "late" are policy
   choices that were not tuned on results. The models are trained when the first seller page opens (a few seconds) and kept.
 - Checked in a real browser on 25 October 2026: the three seller-desk panels on three different deals (including an order 37.5 times the

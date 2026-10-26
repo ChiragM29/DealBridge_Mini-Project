@@ -196,3 +196,13 @@ def test_the_evaluation_is_repeatable_and_complete():
             assert k["recall"]["either"] >= max(k["recall"]["forest"], k["recall"]["extreme"]) - 1e-9
         assert row["kinds"]["order 5x the biggest usual"]["recall"]["either"] >= 0.9
         assert row["kinds"]["heavy concessions (strong)"]["rules_block"] == 1.0  # the rules already stop these
+
+
+# ------------------------------------------------------------- how the reasons read
+
+def test_reasons_never_say_minus_zero_and_small_deals_are_not_zero_percent():
+    from ml.anomaly import _phrase
+    assert _phrase("margin_percent", -0.4, 12.0) == "margin 0% (usual 12%)"
+    assert _phrase("margin_percent", -33.2, 12.0) == "margin -33% (usual 12%)"
+    assert _phrase("value_vs_turnover", 0.0007, 0.05) == "deal is 0.1% of the customer's yearly turnover (usual 5%)"
+    assert _phrase("value_vs_turnover", 0.97, 0.05) == "deal is 97% of the customer's yearly turnover (usual 5%)"

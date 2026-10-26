@@ -147,13 +147,16 @@ class Insights:
     def cash_forecast(self, as_of: date | None = None) -> dict:
         """Money expected in the next 30, 60 and 90 days, made on the first Monday on or after as_of.
 
-        When that forecast lies wholly in the past, what really arrived is included for comparison.
+        A forecast made from today (or later) starts on the next Monday after today, so that every deal made up to now,
+        today's included, is known. When a forecast lies wholly in the past, what really arrived is included for comparison.
         """
         as_of = as_of or date.today()
         customers, deals, negotiated = self._load()
-        origin = pd.Timestamp(as_of) + pd.Timedelta(days=(-pd.Timestamp(as_of).weekday()) % 7)
+        monday = pd.Timestamp(as_of) + pd.Timedelta(days=(-pd.Timestamp(as_of).weekday()) % 7)
+        made_today = as_of >= date.today()
+        origin = monday + pd.Timedelta(days=7) if made_today and monday <= pd.Timestamp(date.today()) else monday
         past = deals[~deals["deal_id"].isin(negotiated)]
-        out = {"ok": False, "origin": origin, "history_ends": pd.to_datetime(past["created"]).max().date() if len(past) else None}
+        out = {"ok": False, "origin": origin, "made_today": made_today, "history_ends": pd.to_datetime(past["created"]).max().date() if len(past) else None}
         try:
             f = CashflowForecaster().fit(deals, customers, origin)
         except ValueError as err:

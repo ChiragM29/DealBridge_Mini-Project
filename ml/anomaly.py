@@ -54,6 +54,18 @@ def deal_features(deals: pd.DataFrame, customers: pd.DataFrame, typical_qty: dic
     })[list(FEATURES)]
 
 
+def _whole(value: float) -> str:
+    """A whole number, with a tiny negative such as -0.4 written as 0 rather than '-0'."""
+    text = f"{value:.0f}"
+    return "0" if text == "-0" else text
+
+
+def _share(value: float) -> str:
+    """A share of the customer's turnover as a percentage; one decimal when it is under 1%, so a small deal is not '0%'."""
+    percent = 100 * value
+    return f"{percent:.0f}%" if percent >= 1 else f"{percent:.1f}%"
+
+
 def _phrase(feature: str, value: float, usual: float) -> str:
     if feature == "log_value":
         return f"deal value Rs {math.exp(value):,.0f} (usual about Rs {math.exp(usual):,.0f})"
@@ -68,8 +80,8 @@ def _phrase(feature: str, value: float, usual: float) -> str:
     if feature == "freebies_percent":
         return f"free extras worth {value:.1f}% of the deal (usual {usual:.1f}%)"
     if feature == "margin_percent":
-        return f"margin {value:.0f}% (usual {usual:.0f}%)"
-    return f"deal is {100 * value:.0f}% of the customer's yearly turnover (usual {100 * usual:.0f}%)"
+        return f"margin {_whole(value)}% (usual {_whole(usual)}%)"
+    return f"deal is {_share(value)} of the customer's yearly turnover (usual {_share(usual)})"
 
 
 # ---------------------------------------------------------------- detector
