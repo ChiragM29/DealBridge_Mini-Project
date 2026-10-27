@@ -812,7 +812,12 @@ def page_contract_check(user: dict) -> None:
 RISK_TEXT = {"low": "Low", "medium": "Medium (Finance Head approves)", "high": "High (not allowed, B5)"}
 
 
-def show_multi_result(mr: negotiate.MultiResult) -> None:
+def no_model(prompt: str, system: str) -> dict:
+    """Stands in for the language model when the buyer chooses rule-only agents: the safe fallback then plays every turn."""
+    raise RuntimeError("rule-only agents: no language model")
+
+
+def show_multi_result(mr: negotiate.MultiResult, rules_only: bool = False) -> None:
     ranked = mr.ranking
     rest = [o for o in mr.outcomes if all(o is not r for r in ranked)]
     rows = []
@@ -831,13 +836,15 @@ def show_multi_result(mr: negotiate.MultiResult) -> None:
     chart = pd.DataFrame([{"Vendor": o.quote.vendor_name, "At list price": round(o.quote.total_at_list),
                            "After negotiation": round(o.total_cost) if o.total_cost else None} for o in mr.outcomes if not o.blocked]).set_index("Vendor")
     st.caption("Total cost in rupees (price after discount plus every one-time fee). A vendor with no agreement has no second bar.")
-    st.bar_chart(chart)
+    st.bar_chart(chart, stack=False)
     problems = negotiate.audit_multi(mr)
     if problems:
         st.error("Rule check found problems: " + "; ".join(problems))
     else:
+        who = ("No language model was used: the rule-only agents played every turn." if rules_only
+               else f"{mr.llm_turns - mr.fallbacks} turns came from the language model and {mr.fallbacks} from the safe fallback.")
         st.caption(f"Rule check: none of the {mr.turns} offers broke a rule, and the chosen vendor is the cheapest of those that agreed inside the "
-                   f"buying rules. {mr.llm_turns} turns came from the language model and {mr.fallbacks} from the safe fallback.")
+                   f"buying rules. {who}")
     for o in mr.outcomes:
         if o.result is None:
             continue
@@ -866,6 +873,7 @@ def page_vendor_comparison(user: dict) -> None:
     c4, c5 = st.columns(2)
     budget = c4.number_input("Your budget in rupees (private: no vendor ever sees it)", min_value=1000, value=1000000, step=10000, key="mv_budget")
     rounds = c5.slider("Rounds with each vendor", 2, 5, 5, key="mv_rounds")
+    rules_only = st.checkbox("Rule-only agents: no language model (instant and free; they follow the rules but do not argue)", key="mv_rules_only")
     if len(picked) < 2:
         st.info("Pick at least two vendors to compare.")
         return
@@ -885,11 +893,12 @@ def page_vendor_comparison(user: dict) -> None:
         for q in multi.quotes:
             st.markdown(f"**{q.vendor_name}**")
             st.text(eng.memory.buyer_briefing(q.vendor_id, product["name"], int(qty)))
-    key = (company["customer_id"], product["product_id"], int(qty), float(budget), tuple(picked), int(rounds))
+    key = (company["customer_id"], product["product_id"], int(qty), float(budget), tuple(picked), int(rounds), bool(rules_only))
     if st.button("Negotiate with these vendors"):
         with st.spinner("The AI agents are negotiating with each vendor..."):
             try:
-                agents = negotiate.make_agents(multi, eng.seller_index, eng.buyer_index, eng.seller_llm, eng.buyer_llm, memory=eng.memory)
+                seller_llm, buyer_llm = (no_model, no_model) if rules_only else (eng.seller_llm, eng.buyer_llm)
+                agents = negotiate.make_agents(multi, eng.seller_index, eng.buyer_index, seller_llm, buyer_llm, memory=eng.memory)
                 st.session_state["multi_result"] = (key, negotiate.negotiate_multi(multi, agents, max_rounds=int(rounds)))
             except llm.QuotaExhausted:
                 st.error("The AI's daily limit is used up. Try again later.")
@@ -899,7 +908,7 @@ def page_vendor_comparison(user: dict) -> None:
                 return
     saved = st.session_state.get("multi_result")
     if saved and saved[0] == key:
-        show_multi_result(saved[1])
+        show_multi_result(saved[1], bool(rules_only))
 
 
 # --------------------------------------------------------------------------- main

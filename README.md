@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 719 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 720 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -262,7 +262,7 @@ The measured results, and what they do and do not show, are in `FEATURES.md` und
 | `memory.py` | Simulated past negotiations (customers for the seller, vendors for the buyer) in ChromaDB, searched one customer or vendor at a time and shown to the agents as background |
 | `agents.py` | Agents take optional background text and extra secret amounts for the message check; neither changes what is allowed |
 | `eval_multivendor.py`, `eval_memory.py` | The evidence for B4 and B8 |
-| `app.py` | A **Vendor comparison** page (Procurement Officer, Finance Head), a memory card on the Seller desk and a memory line on the Sales Manager's approval cards |
+| `app.py` | A **Vendor comparison** page (Procurement Officer, Finance Head; a tick box runs it with rule-only agents, instantly and without a language model), a memory card on the Seller desk and a memory line on the Sales Manager's approval cards |
 
 ```powershell
 python eval_multivendor.py --agents rules --n 300 --seed 500 --quiet                 # no language model, about 20 seconds

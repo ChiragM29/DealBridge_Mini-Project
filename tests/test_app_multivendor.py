@@ -152,3 +152,18 @@ def test_the_seller_ai_is_briefed_from_the_memory_but_the_buyer_ai_is_not(web, m
     assert seller_prompts and buyer_prompts
     assert all("WHAT WE REMEMBER ABOUT THIS CUSTOMER" in p for p in seller_prompts)
     assert not any("WHAT WE REMEMBER" in p for p in buyer_prompts)
+
+
+def test_rule_only_agents_negotiate_without_any_call_to_a_language_model(web, monkeypatch):
+    fake = Recorder([reply(discount=6, days=60)], [reply(discount=12, days=60)])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    at = vendor_page(web)
+    by_label(at.number_input, BUDGET).set_value(1_200_000)
+    by_label(at.checkbox, "Rule-only agents: no language model (instant and free; they follow the rules but do not argue)").set_value(True)
+    at.run()
+    run_comparison(at)
+    assert not at.exception, at.exception
+    assert fake.seen == []  # no model was asked
+    assert any("No language model was used" in c.value for c in at.caption)
+    table = result_table(at)
+    assert len(table) == 3 and "Rule check: none of the" in page_text(at)
