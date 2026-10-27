@@ -1,0 +1,10 @@
+vendor_id,name,city,risk_level,price_factor,cost_factor,delivery_fee_percent,install_fee_percent,years_trading
+1,Bisle Tech Supplies,Belagavi,high,1.01,1.01,2.0,1.1,19
+2,Netravati Business Systems,Shivamogga,low,1.02,1.02,0.9,0.5,19
+3,Malnad Digital Traders,Kalaburagi,medium,0.98,0.98,2.7,1.7,15
+4,Tungabhadra Computers,Bengaluru,low,0.94,0.96,3.0,1.4,21
+5,Sahyadri Infotech,Davanagere,medium,0.97,0.98,2.6,1.5,22
+6,Kodagu Office Solutions,Kalaburagi,low,1.06,1.01,0.0,0.0,8
+7,Nilgiri IT Distributors,Hubballi,medium,1.07,0.95,0.1,0.1,25
+8,Chamundi Hardware Hub,Belagavi,low,0.95,0.95,2.8,1.1,10
+9,Gomti Enterprise Systems,Davanagere,low,1.0,0.98,1.2,0.7,2

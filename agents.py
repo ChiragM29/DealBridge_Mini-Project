@@ -98,7 +98,10 @@ class BaseAgent:
     banned_patterns: tuple = ()  # regular expressions that must not match
 
     def __init__(self, scenario: Scenario, index: PolicyIndex, llm=None, max_retries: int = 2,
-                 style: str = "balanced"):
+                 style: str = "balanced", briefing=None, extra_secrets=None):
+        """briefing: text (or a function returning text) added to the prompt as background, for example what the negotiation memory
+        holds about this customer or the other vendors' quotes. extra_secrets: a function returning rupee amounts the message
+        must not contain. Neither can change what is allowed: the rule gate below decides that."""
         if style not in STYLES:
             raise ValueError(f"style must be one of {list(STYLES)}")
         self.s = scenario
@@ -106,6 +109,13 @@ class BaseAgent:
         self.llm = llm or llm_module.ask_json
         self.max_retries = max_retries
         self.style = style
+        self.briefing, self.extra_secrets = briefing, extra_secrets
+
+    def _background(self) -> list[str]:
+        text = self.briefing() if callable(self.briefing) else (self.briefing or "")
+        if not text:
+            return []
+        return ["", "BACKGROUND (context only; the policy excerpts and the calculator above decide what is allowed)", text]
 
     # --- hooks implemented by Seller and Buyer
     def own_problems(self, offer: Offer) -> list[rules.Violation]: raise NotImplementedError
@@ -139,7 +149,7 @@ class BaseAgent:
             hit = re.search(pattern, low)
             if hit:
                 return f"your message states a private figure ('{hit.group(0).strip()}')"
-        for amount in self.secret_amounts():
+        for amount in list(self.secret_amounts()) + (list(self.extra_secrets()) if self.extra_secrets else []):
             for form in amount_variants(amount):
                 if form in message:
                     return f"your message contains the private figure {form}"
@@ -255,8 +265,9 @@ class SellerAgent(BaseAgent):
     banned_phrases = ("unit cost", "cost price")
     banned_patterns = (r"margin\D{0,20}\d", r"\d\s*%\s*(?:profit\s+)?margin")  # a margin figure, in either order
 
-    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy = SellerPolicy()):
-        super().__init__(scenario, index, llm, max_retries, style)
+    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy = SellerPolicy(),
+                 briefing=None, extra_secrets=None):
+        super().__init__(scenario, index, llm, max_retries, style, briefing, extra_secrets)
         self.policy = policy
         self.system = (
             "You are the Seller AI of a hardware reseller in India, negotiating one B2B deal with a buyer.\n"
@@ -321,6 +332,7 @@ class SellerAgent(BaseAgent):
                 lines.append(f"- Free extras must stay below Rs {cap:,.0f} ({p.max_freebies_percent:g}% of the deal value "
                              f"at that discount). Do not offer more discount than that line unless you also raise the "
                              f"advance or drop free extras.")
+        lines += self._background()
         lines += ["", "CONVERSATION SO FAR", self._history_text(history), "", "TASK",
                   "Decide your next move. Concede gradually; do not jump straight to your limit unless this is the last round.",
                   "To protect profit, drop free extras before cutting the discount. If the buyer's latest offer is "
@@ -338,8 +350,9 @@ class BuyerAgent(BaseAgent):
     banned_phrases = ("our budget is", "budget of", "budget limit", "budget ceiling", "we can spend up to",
                       "maximum we can spend")
 
-    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: BuyerPolicy = BuyerPolicy()):
-        super().__init__(scenario, index, llm, max_retries, style)
+    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: BuyerPolicy = BuyerPolicy(),
+                 briefing=None, extra_secrets=None):
+        super().__init__(scenario, index, llm, max_retries, style, briefing, extra_secrets)
         self.policy = policy
         self.system = (
             "You are the Buyer AI of a company in India, negotiating the purchase of hardware from a vendor.\n"
@@ -397,6 +410,7 @@ class BuyerAgent(BaseAgent):
             else:
                 bt = tools.revenue(best) + s.one_time_fees
                 lines.append(f"- The closest counter-offer inside our rules: {fmt_offer(best)} (total Rs {bt:,.0f}).")
+        lines += self._background()
         lines += ["", "CONVERSATION SO FAR", self._history_text(history), "", "TASK",
                   "Decide your next move. Ask for a discount and better terms, then move towards the vendor in small steps.",
                   "Free extras you ask for make the vendor's profit tighter; if price is the sticking point, drop that request. "

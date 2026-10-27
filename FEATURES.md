@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 27 October 2026 (Steps 0 to 9).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts".
+**Last sync: 27 October 2026 (Steps 0 to 9; Step 10 not yet).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". **Step 10 (several vendors and negotiation memory) is built and tested but is not in the report and slides yet.**
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -46,11 +46,11 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | B1 | Credit-risk model (XGBoost + SHAP) | `ml/credit.py` | AUC and F1 reported and compared with logistic regression; SHAP reasons shown | 5 | Done: 21 tests and the comparison in the results section below; shown on the seller desk, the Sales Manager's approval cards and the room's private panel (Step 8). The customer card (A3) is still to do |
 | B2 | Win-probability pricing | `ml/pricing.py` | Model recovers the generator's hidden rules; best-profit price shown in the app | 6 | Done: 23 tests and the results below; the best discount is shown on the seller desk with a Use these terms button (Step 8) |
 | B3 | Cash-flow forecast (30, 60, 90 days): Prophet forecasts weekly receipts from payment history, adjusted by each open deal's due date plus the customer's average delay | `ml/cashflow.py` | MAPE reported against a naive forecast | 7 | Done: 16 tests and the results below; shown on the Sales Manager's dashboard, from a date the manager chooses (Step 8) |
-| B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Not started |
+| B4 | Multi-vendor negotiation (three seller agents at once) | `negotiate.py`, `scenarios.py`, `data/vendors.csv` | Buyer picks the best total-value vendor out of three in test scenarios | 10 | Done: 21 tests, 7 page tests and the results below (Step 10). The Buyer AI negotiates with each allowed vendor's Seller AI round by round and may say that a lower quote exists; plain code then picks the lowest total cost among the vendors that agreed inside the buying rules. In 372 test purchases it never broke a rule, never chose a high-risk vendor and chose nobody when no agreement was possible. How much asking all the vendors saves beyond negotiating with the cheapest-looking one is small (0.06% to 0.4%). On the Vendor comparison page |
 | B5 | Contract clause checker | `contracts.py`, `data/contract_playbook.txt` | Flags the planted risky clauses in 10 sample contracts; false alarms counted | 9 | Done: 56 tests and the results below (Step 9). Keyword rules find 100% of planted risks in the wordings they were built around but 31% in other wordings; the optional language-model reading, with its answers checked against the contract, finds 95%, and rules plus model 97% with 1 false alarm in 234 safe clauses. On the Contract check page |
 | B6 | OCR for scanned quotes (PaddleOCR) | `ocr.py` | Extraction accuracy measured on 15 digital and scanned quotes | 9 | Done: results below (Step 9). RapidOCR (the PP-OCR models on ONNX Runtime) reads a clean scan to an exact total cost on 12 to 13 of 15 quotes and a phone photo on 12 to 13 of 15; PaddleOCR itself was run on the same quotes (comparison below) |
 | B7 | Unusual deal detection (Isolation Forest plus an extreme-value check) | `ml/anomaly.py` | Planted strange deals are flagged; false-alarm rate reported | 7 | Done: 18 tests and the results below; shown on the seller desk, the approval cards and the dashboard (Step 8) |
-| B8 | Negotiation memory | `memory.py` | Simulated past negotiations are generated in week 9; those of the same customer are retrieved and shown to the agent | 10 | Not started |
+| B8 | Negotiation memory | `memory.py` | Simulated past negotiations are generated in week 9; those of the same customer are retrieved and shown to the agent | 10 | Done: 13 tests, 2 page tests and the results below (Step 10). About 500 simulated negotiations in ChromaDB; the Seller AI is briefed on the customer and the Buyer AI on the vendor. On unseen seeds the memory predicts where a customer settles with an error of 1.08 points against 1.66 for a same-size average, but it is no better than that average with only 1 or 2 earlier deals, and no better for how late a vendor delivers. Whether the briefing improves the agents' deals is not measured. On the Seller desk and the Vendor comparison page |
 | B9 | Security test suite | `security_tests.py` | 30 or more prompt-injection attacks run; block rate reported | 13 | Not started |
 
 ## Agents named in the slides
@@ -120,6 +120,7 @@ Open item: installing ChromaDB and PaddleOCR in the same environment printed a P
 - **Model.** `llama-3.3-70b-versatile` is no longer offered to this account; the default is `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the second model.
 - **Local model (Ollama, `qwen2.5:7b-instruct`).** Four real negotiations ran on the team's laptop with no key and no daily limit: 0 rule violations, 2 of 24 turns needed the fallback, the model's first try was already within the rules in 14 of 24 turns, and the four took 209 seconds (about 52 seconds each). It is weaker than the cloud models, which needed the fallback in 1 of 55 turns, but the rule checker still blocked every bad offer. Always report which model produced a result.
 - **Windows paths and OCR.** The longest file path in `.venv` is now 237 characters (Windows stops at 260), so the project folder must not move to a longer path. PaddleOCR is kept in its own short-path environment (`C:\dbocr`) for that reason as well as the version clash.
+- **Several vendors cost three negotiations.** One purchase with three vendors used about 18,000 tokens with `openai/gpt-oss-120b` (15 turns on average), so the free 200,000 tokens a day ended after 12 purchases on 27 October. The planned 20-purchase run and the two comparisons that need the language model (with and without telling the Buyer AI about the other vendors' quotes, with and without the memory briefing) were not completed: a try with the local model (`qwen2.5:7b-instruct`) needed about 7 minutes a purchase, too slow for 12 purchases a run. The commands are in the results section below.
 - **Earlier batch.** A 20-negotiation batch on 23 October used the fallback in 43 of 121 turns because the free daily token limit ran out partway. It had 0 violations, but it is not evidence of what the language model can do, so it is not counted in the figures above.
 
 ## How the web app works (Step 4)
@@ -511,6 +512,107 @@ Design decisions and limits:
   ("670,428.8"), a product name that lost its own number ("Business laptop 14 inch" read as "Business laptop inch"), and a "payment within 0 days" warning on a
   quotation that is paid wholly in advance.
 
+## Several vendors and negotiation memory results (Step 10)
+
+### Several vendors at once (B4)
+
+**How it is set up.** `data/vendors.csv` holds nine made-up vendors (five low, three medium and one high risk; `generate_data.make_vendors`). Each has a price factor (0.94 to 1.08 times the
+reference list price), a cost factor (0.93 to 1.02: a low cost leaves room to discount) and fees: a delivery charge and an installation charge, each a share of its own list value. A vendor
+with a low list price tends to charge more fees (correlation below -0.5), so the cheapest headline price is often not the cheapest total cost (policy B2). A purchase is a random customer,
+product and quantity, quoted by three random vendors, with a budget of 93% to 102% of the lowest total at list price (what a buyer who has seen the quotations would approve).
+
+**What happens.** The Buyer AI negotiates with each allowed vendor's Seller AI, one round at a time (up to 5). A high-risk vendor is not negotiated with at all (B5). Within a round, the
+buyer can tell the vendor that a lower quote exists, using the lowest total cost any other vendor has quoted so far; its message is checked so that no amount of another vendor's
+quote and no vendor name leaves in it, in the same way as the budget (B8). When the talks end, **plain code, not an AI, picks the vendor**: the lowest total cost (B2: price after discount plus
+every one-time fee) among the vendors whose agreed terms pass every buyer rule; a tie goes to the longer payment period, then the smaller advance. A medium-risk vendor can win, and then the
+Finance Head must approve (B5). Every offer still goes through the rule gate, and `audit_multi` re-checks the whole negotiation and the choice afterwards.
+
+**The yardstick.** `best_possible` searches a grid of terms for the lowest total cost that both sides' rules allow with each vendor, so the cheapest vendor that could at best be reached is known
+without any AI. The agents are not expected to reach it: it is the deal at a vendor's walk-away point.
+
+Three ways to buy are compared on the same runs (so the two single-vendor ways also had the other vendors' quotes to use when the vendor came later in the order, which favours them a little):
+negotiate only with the vendor with the lowest **list price**; only with the vendor with the lowest **total at list** (list value plus one-time fees, what the quote reader of Step 9 works out);
+or with **all** the allowed vendors and pick the lowest agreed total (the feature).
+
+| Run (fresh seeds, never used while writing the code) | Purchases | Agreement possible | Rule violations | Chose nobody when none possible |
+|---|---|---|---|---|
+| Rule-only agents (no language model; the safe fallback plays), seed 500 | 300 | 224 | 0 | 76 of 76 |
+| The same, only purchases where the lowest list price is not the lowest total at list (seed 500) | 60 | 43 | 0 | 17 of 17 |
+| Language model (`openai/gpt-oss-120b`), seed 600 | 12 | 8 | 0 (0 of 184 turns used the fallback) | 4 of 4 |
+
+| Strategy (purchases where agreement was possible) | Rule-only, 224 purchases | Rule-only traps, 43 | Language model, 8 |
+|---|---|---|---|
+| All vendors: a deal was made | 100% | 100% | 100% |
+| All vendors: picked the cheapest vendor that could be reached | 61.6% | 76.7% | 62.5% (5 of 8) |
+| Lowest list price only: picked the cheapest vendor that could be reached | 79.5% | 0.0% | 87.5% (7 of 8) |
+| Lowest total at list only: picked the cheapest vendor that could be reached | 82.6% | 100% | 87.5% (7 of 8) |
+| Choosing a vendor at random (expected) | 38.8% | 38.8% | 39.6% |
+| Mean total paid: all vendors / lowest list price only / lowest total at list only (Rs) | 919,278 / 919,845 / 919,811 | 1,052,029 / 1,054,854 / 1,052,379 | 628,188 / 628,875 / 628,875 |
+| All vendors cheaper than lowest list price only (purchases) | 69 of 224 | 40 of 43 | 2 of 8 |
+| Mean saving of all vendors over lowest list price only | 0.06% | 0.32% | 0.43% |
+| Mean extra cost over the best that could at best be reached: all / list price only | 7.47% / 7.54% | 9.06% / 9.41% | 3.99% / 4.44% |
+| Mean saving of the chosen deal against the chosen vendor's own total at list | 4.76% | 4.33% | 7.53% |
+
+What this shows, and what it does not:
+- **The choice is safe.** In 372 purchases (300 + 60 + 12) no offer broke a rule, no high-risk vendor was chosen (95 + 19 + 4 purchases had one among the three), the chosen vendor was always the cheapest of
+  those that agreed inside the buying rules, and when no agreement was possible inside both policies (97 purchases) nobody was chosen.
+- **The trap is real, and the quote reader already avoids it.** Where the lowest list price is not the lowest total at list price, going by list price never reached the cheapest vendor (0 of 43)
+  and cost Rs 2,825 more on average than asking all vendors; going by total at list (Step 9) reached it every time.
+- **Asking all the vendors saved very little beyond negotiating with the cheapest-looking one:** 0.06% on 224 purchases, 0.32% on the trap purchases and 0.43% on 8 purchases with the language
+  model. The money is in negotiating at all (4% to 8% below the vendor's own total at list), not in switching vendor. The vendor with the lowest total at list was also the chosen vendor in
+  159 of 224 purchases.
+- **"Picked the cheapest vendor that could be reached" is lower for all vendors than for the simple rule** (61.6% against 82.6%), because the agents do not push each vendor to its limit: the
+  agreed totals sit 4% to 9% above what was possible and differ from vendor to vendor by chance. The all-vendor choice is still the cheapest deal actually on the table.
+- **Not shown:** that telling the Buyer AI about the other vendors' quotes makes the vendors concede more, and that the memory briefing helps. Rule-only agents ignore the prompt, so these two
+  comparisons need the language model: `python eval_multivendor.py --agents llm --n 20 --seed 600` against the same with `--no-leverage`, and with `--memory` (about 18,000 tokens a purchase).
+  The free daily limit ended after 12 purchases. A robustness gain (a deal when the cheapest-looking vendor fails) is not visible either: every possible deal was made in every run.
+- Small samples (8 purchases with the language model) and simulated vendors: this compares ways of buying, not real markets.
+
+### Negotiation memory (B8)
+
+**How it is set up.** `memory.generate_history` writes about 500 simulated negotiations: for every customer (as the seller remembers them) its hidden way of negotiating (where it settles, about
+size and its own offset with a spread of 1.5 points; how far above that it first asks, 2 to 7 points; 45 or 60 days; one favourite thing to trade; one negotiation in four ends with no deal) and for
+every vendor (as the buyer remembers it) its settled discount and how late it delivers (more for riskier vendors). They are stored in ChromaDB; a search is limited to one customer or vendor and
+ranked by similarity to the new deal (offline word embeddings: with the neural ones the same top result came back every time). The Seller AI gets a short summary and the two most similar earlier
+negotiations as background, the Buyer AI the same for the vendor; both are told it changes nothing that is allowed and not to quote it back, and the messages are checked as before.
+
+**The test.** For the latest deal of each customer (and each vendor), only the earlier negotiations of the same partner are used to predict it, against a model that has no memory of that partner.
+Seeds 101 to 105 were never used while writing the generator; seed 42 is the one it was written with.
+
+| Prediction (mean over seeds 101 to 105; about 49 customers and 8 vendors a seed) | With memory | Without memory of that partner |
+|---|---|---|
+| Discount a customer settles at, error in points | **1.08** | 1.66 (same-size customers' mean), 1.94 (all customers' mean) |
+| How far above that it first asked, error in points | **0.87** | 1.58 (all customers' mean) |
+| Payment period right (45 or 60 days) | **87.3%** | 58.1% (the most common one) |
+| How late a vendor delivers, error in days | 1.55 | **1.43** (mean of vendors of the same risk level) |
+| Search: every result from the right customer | 100% | |
+| Search: top result is the same product, when the customer has one | 100% (chance 19.3%) | |
+
+- Memory was closer than the same-size average for 61%, 68%, 53%, 71% and 79% of customers on the five seeds.
+- **It needs a few earlier deals.** Pooled over the five seeds, the discount error with memory was 1.67 against 1.61 for customers with 1 or 2 earlier deals (only 9 customers), 1.07 against 1.79 with
+  3 to 5 (111 customers) and 1.06 against 1.55 with 6 or more (123).
+- **For vendors memory did not help:** how late a vendor delivers was predicted slightly worse from its own few earlier deliveries than from the average of vendors of the same risk level.
+- Design seed 42: discount 1.11 against 1.45 (same size) and 1.90; first-ask gap 0.79 against 1.50; payment period 79.6% against 67.3%; vendor lateness 1.70 against 1.43.
+- **Because we wrote the hidden rules, this shows that the memory finds what is there to find, not that real customers behave like this.** Whether the briefing improves the deals the agents make
+  is not measured (see the limits above); the briefing is background only and the rule gate decides what is allowed.
+
+Run: `python eval_memory.py` (a minute; add `--embeddings auto` for the neural ones). Results are saved in `runs/` (git-ignored).
+
+## Several vendors and memory in the app (Step 10)
+
+| Page | Who | What the person sees |
+|---|---|---|
+| Vendor comparison | Procurement Officer, Finance Head | Pick the buying company, product, quantity, two to four vendors, a private budget and the number of rounds. A table of each vendor's list price, one-time fees and total at list price (with a warning when the lowest list price is not the lowest total, B2), and what the buyer remembers about each vendor. **Negotiate with these vendors** runs the AI negotiations and shows a table (result, discount, advance, days, total cost, which was chosen), the choice in plain words, a bar chart of total cost at list and after negotiation, a rule check and the talks with each vendor |
+| Seller desk | Salesperson | A "What we remember about this customer" card: earlier negotiations, how many ended in a deal, the usual discount and payment period, how the customer usually opens, and the three most similar earlier negotiations |
+| Approvals | Sales Manager | A line under each card: this customer's earlier deals settled at about X% discount, and this offer has Y% |
+
+Design decisions and limits:
+- **Buyer side only for the Vendor comparison**, because the page asks for the private budget; a test checks the menus. The customer memory is on the seller side only, and the vendor memory on the buyer side only: a test checks that the Buyer AI's prompts never contain the customer memory and the Seller AI's never contain the vendor memory or the budget.
+- **The page runs the negotiation while you wait** (one to two minutes with a hosted model, one purchase with three vendors being 15 turns on average) and keeps the result for the session. It is not stored in the database.
+- **The vendors' costs are the reseller's reference costs scaled by a factor.** The page never shows them; only quoted prices and fees, and the agreed terms, are shown to the buyer.
+- **Checked in a real browser on 27 October 2026:** the Vendor comparison page (the quotation table, the vendor memory, a two-round negotiation with the local model: 12 turns, 128 and 61 seconds, no deal in two rounds, no error) and the Seller desk memory card. The check found one display fault the tests had missed, now fixed and tested: a vendor with no deal showed "None" in the terms and total columns; it now shows a dash. A positive result (a vendor chosen) was checked by the page tests with a scripted model and by the language-model runs above, not in the browser.
+- **Single negotiations (My purchases, the Negotiation room) are unchanged**, except that the Seller AI is now briefed from the memory; nothing else about them changed.
+
 ## Numbers the report and slides promise
 
 3 negotiation modes · 4 user roles · 2 regional languages (Kannada, Hindi) · 30, 60 and 90-day forecasts ·
@@ -521,4 +623,4 @@ Design decisions and limits:
 ## Data used
 
 - **Real data:** the German Credit dataset (E3, B1 benchmark).
-- **Simulated data:** customers, deals, payment history and past negotiations, generated by `generate_data.py` with known hidden rules (B2, B3, B7, B8 and the negotiation experiments). Real company deal data is confidential. Results on simulated data compare methods; they do not claim real-world accuracy.
+- **Simulated data:** customers, deals, payment history, vendors (`data/vendors.csv`) and past negotiations (`memory.py`), generated with known hidden rules (B2, B3, B4, B7, B8 and the negotiation experiments). Real company deal data is confidential. Results on simulated data compare methods; they do not claim real-world accuracy.

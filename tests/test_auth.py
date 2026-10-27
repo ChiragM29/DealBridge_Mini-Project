@@ -133,8 +133,8 @@ def test_locking_one_user_does_not_lock_another(con):
 
 def test_every_role_has_exactly_its_own_pages():
     assert auth.ROLE_PAGES["salesperson"] == ("Seller desk", "Contract check", "Negotiation room")
-    assert auth.ROLE_PAGES["procurement_officer"] == ("My purchases", "Quote reader", "Contract check", "Negotiation room")
-    assert auth.ROLE_PAGES["finance_head"] == ("Approvals", "Quote reader", "Contract check", "Negotiation room")
+    assert auth.ROLE_PAGES["procurement_officer"] == ("My purchases", "Quote reader", "Vendor comparison", "Contract check", "Negotiation room")
+    assert auth.ROLE_PAGES["finance_head"] == ("Approvals", "Quote reader", "Vendor comparison", "Contract check", "Negotiation room")
     assert auth.ROLE_PAGES["sales_manager"] == ("Approvals", "Dashboard", "Contract check", "Negotiation room")  # the seller's margins: managers only
 
 

@@ -79,6 +79,34 @@ def make_customers(rng: np.random.Generator, n: int = 50) -> pd.DataFrame:
     })
 
 
+VENDOR_NAMES = ["Bisle Tech Supplies", "Netravati Business Systems", "Malnad Digital Traders", "Tungabhadra Computers", "Sahyadri Infotech",
+                "Kodagu Office Solutions", "Nilgiri IT Distributors", "Chamundi Hardware Hub", "Gomti Enterprise Systems"]
+VENDOR_RISKS = ["low"] * 5 + ["medium"] * 3 + ["high"]
+
+
+def make_vendors(seed: int = 42) -> pd.DataFrame:
+    """Nine made-up vendors for multi-vendor negotiation (B4). Each differs from our reference product table in three hidden ways:
+
+      price_factor   its list price against the reference list price (0.94 to 1.08)
+      cost_factor    its own unit cost against the reference unit cost (0.93 to 1.02): a low cost leaves room to discount
+      fees           a delivery charge and an installation charge, each a share of the vendor's own list value; a vendor with a low list price
+                     tends to charge more of them, so the cheapest headline price is often not the cheapest total cost (policy B2)
+    """
+    rng = np.random.default_rng(seed + 1000)  # its own stream, so the customers, products and deals above do not change
+    n = len(VENDOR_NAMES)
+    risk = list(rng.permutation(VENDOR_RISKS))
+    price = np.round(rng.uniform(0.94, 1.08, n), 2)
+    cost = np.round(rng.uniform(0.93, 1.02, n), 2)
+    fee_level = np.clip((1.08 - price) / 0.14 + rng.normal(0, 0.2, n), 0.0, 1.0)  # 1 = the highest fees
+    delivery = np.round(fee_level * 3.0, 1)
+    install = np.round(fee_level * 2.0 * rng.uniform(0.5, 1.0, n), 1)
+    return pd.DataFrame({
+        "vendor_id": range(1, n + 1), "name": VENDOR_NAMES, "city": rng.choice(CITIES, n), "risk_level": risk,
+        "price_factor": price, "cost_factor": cost, "delivery_fee_percent": delivery, "install_fee_percent": install,
+        "years_trading": rng.integers(2, 26, n),
+    })
+
+
 def _sigmoid(z: float) -> float:
     return 1 / (1 + np.exp(-z))
 
@@ -155,7 +183,9 @@ def main(out_dir: str = "data") -> None:
     customers.to_csv(out / "customers.csv", index=False)
     products.to_csv(out / "products.csv", index=False)
     deals.to_csv(out / "deals.csv", index=False)
-    print(f"Wrote {len(customers)} customers, {len(products)} products, {len(deals)} deals to {out}/")
+    vendors = make_vendors()
+    vendors.to_csv(out / "vendors.csv", index=False)
+    print(f"Wrote {len(customers)} customers, {len(products)} products, {len(deals)} deals and {len(vendors)} vendors to {out}/")
     print("Risk mix:", customers["risk_level"].value_counts().to_dict())
     print("Win rate:", round((deals["status"] == "won").mean(), 2))
 

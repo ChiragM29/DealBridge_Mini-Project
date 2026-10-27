@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 676 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 719 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -250,3 +250,30 @@ comparison is in `FEATURES.md` under "Quote reader and OCR results".
 
 The measured results, and what they do and do not show, are in `FEATURES.md` under "Quote reader and OCR results (Step 9)" and
 "Contract checker results (Step 9)". Keep the project in a short folder path: the longest file path in `.venv` is now 237 characters.
+
+
+## Step 10: several vendors at once and negotiation memory (B4, B8)
+
+| File | What it does |
+|---|---|
+| `data/vendors.csv`, `generate_data.make_vendors` | Nine made-up vendors (one high, three medium, five low risk), each with its own price, cost and fees. A vendor with a low list price tends to charge more fees (B2) |
+| `scenarios.py` | `MultiScenario`: one purchase quoted by several vendors, and `load_multi_scenarios` for random ones |
+| `negotiate.py` | `negotiate_multi`: the Buyer AI negotiates with each allowed vendor's Seller AI round by round and may say that a lower quote exists (never whose or how much); plain code then picks the lowest total cost among the vendors that agreed inside the buying rules. Also `best_possible` (what could at best be reached), the naive ways to pick, `audit_multi` and `explain_choice` |
+| `memory.py` | Simulated past negotiations (customers for the seller, vendors for the buyer) in ChromaDB, searched one customer or vendor at a time and shown to the agents as background |
+| `agents.py` | Agents take optional background text and extra secret amounts for the message check; neither changes what is allowed |
+| `eval_multivendor.py`, `eval_memory.py` | The evidence for B4 and B8 |
+| `app.py` | A **Vendor comparison** page (Procurement Officer, Finance Head), a memory card on the Seller desk and a memory line on the Sales Manager's approval cards |
+
+```powershell
+python eval_multivendor.py --agents rules --n 300 --seed 500 --quiet                 # no language model, about 20 seconds
+python eval_multivendor.py --agents rules --n 60 --seed 500 --only-traps --quiet    # only purchases where the lowest list price is a trap
+python eval_multivendor.py --agents llm --n 12 --seed 600 --quiet                    # the language model negotiates (about 18,000 tokens a purchase)
+python eval_multivendor.py --agents llm --n 12 --seed 600 --no-leverage --quiet      # the same, without telling the buyer about other vendors' quotes
+python eval_multivendor.py --agents llm --n 12 --seed 600 --memory --quiet           # the same, with the memory briefing
+python eval_memory.py                                                                # does the memory predict where a customer settles? (a minute)
+```
+
+Log in as `procure` and open **Vendor comparison**, or as `sales` and open the **Seller desk** (the memory card). The free daily limit of a hosted model ends after about
+12 purchases with three vendors, so the language-model runs are best split over days or run with `LLM_PROVIDER=ollama` (about 7 minutes a purchase on a laptop CPU).
+The measured results, and what they do and do not show, are in `FEATURES.md` under "Several vendors and negotiation memory results (Step 10)".
+

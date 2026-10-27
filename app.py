@@ -8,7 +8,8 @@ Four roles, each with its own pages (see auth.py):
   Procurement Officer -> My purchases      Salesperson   -> Seller desk (with the what-if calculator)
   Finance Head, Sales Manager -> Approvals          Everyone -> Negotiation room and Contract check
   Sales Manager also -> Dashboard (the seller's own deal history, which includes margins)
-  Procurement Officer and Finance Head also -> Quote reader (vendor quotations and their hidden fees)
+  Procurement Officer and Finance Head also -> Quote reader (vendor quotations and their hidden fees) and Vendor comparison
+  (the Buyer AI negotiates with several vendors at once and the cheapest total cost wins)
 """
 import os
 from dataclasses import asdict
@@ -24,13 +25,16 @@ import contracts
 import dashboard
 import db
 import llm
+import memory
+import negotiate
 import ocr
 import quotes
 import rules
 import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
-from session import Engine, Store, incoming_offer, waiting_for
+from scenarios import make_multi_scenario
+from session import Engine, Store, _turn_to_dict, incoming_offer, waiting_for
 from tools import Offer
 
 DB_PATH = os.getenv("DEALBRIDGE_DB", "dealbridge.db")
@@ -65,7 +69,8 @@ def get_engine(db_path: str, provider: str, embeddings: str) -> Engine:
                   seller_llm=llm.json_caller(os.getenv("GROQ_MODEL_SELLER") or None),
                   buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None),
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
-                  use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1")
+                  use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1",
+                  memory=memory.NegotiationMemory(memory.load_history("data")))
 
 
 def db_signature(db_path: str) -> tuple:
@@ -223,11 +228,36 @@ def page_seller_desk(user: dict) -> None:
         st.info(f"Closest allowed offer: {o.discount_percent:g}% discount, {o.advance_percent:g}% advance, "
                 f"{o.payment_days} days, free extras Rs {o.freebies_cost:,.0f} (margin {w.closest_margin:.1f}%).")
     model_advice(deal_id, sc, w.offer, (f"d{deal_id}", f"a{deal_id}", f"p{deal_id}"), allowed=w.health.color != "red")
+    memory_card(sc)
     curve = pd.DataFrame(whatif.margin_curve(sc, advance, days, extras)).set_index("discount")
     curve["10% minimum"] = 10.0
     st.line_chart(curve[["margin", "10% minimum"]], y_label="margin %", x_label="discount %")
     st.divider()
     seat_controls(eng, s, user)
+
+
+def memory_card(sc) -> None:
+    """B8: what the negotiation memory holds about this customer. Seller side only: it is the seller's own history."""
+    mem = engine().memory
+    cid = mem.partner_id("customer", sc.customer_name)
+    p = mem.profile("customer", cid) if cid is not None else None
+    with st.expander("What we remember about this customer (negotiation memory)"):
+        if p is None:
+            st.write("No earlier negotiations with this customer.")
+            return
+        st.caption("Simulated history, generated for the project. The Seller AI reads the same summary before it negotiates, as background only: "
+                   "it cannot allow anything the rules forbid.")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Earlier negotiations", p["n"])
+        c2.metric("Ended in a deal", f"{p['won']} of {p['n']}")
+        if p["won"]:
+            c3.metric("Usual discount", f"{p['settle']:.1f}%")
+            c4.metric("Usual payment period", f"{p['days']} days")
+            st.write(f"It usually first asks for about {p['first_ask_gap']:.0f} points more than it settles at, and deals with it most often close by "
+                     f"{memory.LEVER_WORDS[p['lever']]}.")
+        st.markdown("**Most similar earlier negotiations**")
+        for r in mem.recall("customer", cid, f"{sc.product_name} {sc.qty}", k=3):
+            st.write(f"- {date.fromisoformat(r.day).strftime('%d %b %Y')}: {r.note}")
 
 
 def use_suggestion(keys: tuple, s: dict) -> None:
@@ -450,6 +480,10 @@ def manager_advice(deal_id: int, sc, offer: Offer) -> None:
     if credit is not None:
         st.caption(f"Customer payment risk (model): about {100 * credit['p_late']:.0f}% chance of paying more than "
                    f"{credit['late_days']} days late; your file says {credit['file_risk']}.")
+    profile = engine().memory.profile("customer", customer_id)
+    if profile is not None and profile["won"]:
+        st.caption(f"Memory: this customer's earlier deals ({profile['won']} of {profile['n']} negotiations) settled at about "
+                   f"{profile['settle']:.1f}% discount; this offer has {offer.discount_percent:g}%.")
     check = ins.offer_check(customer_id, sc.qty, sc.list_price, sc.unit_cost, offer)
     if check is not None and check["flagged"]:
         st.warning("Unusual compared with your past deals: " + check["why"] + ".")
@@ -773,11 +807,106 @@ def page_contract_check(user: dict) -> None:
             st.caption(f"Exposes: {SIDE_TEXT[f.exposes].lower()}. Found by: {f.source}.")
 
 
+# ------------------------------------------------------------------------- vendor comparison
+
+RISK_TEXT = {"low": "Low", "medium": "Medium (Finance Head approves)", "high": "High (not allowed, B5)"}
+
+
+def show_multi_result(mr: negotiate.MultiResult) -> None:
+    ranked = mr.ranking
+    rest = [o for o in mr.outcomes if all(o is not r for r in ranked)]
+    rows = []
+    for o in ranked + rest:
+        off = o.final_offer
+        rows.append({"Vendor": o.quote.vendor_name, "Risk": o.scenario.vendor_risk.capitalize(), "Result": o.status,
+                     "Discount %": f"{off.discount_percent:g}" if off else "-", "Advance %": f"{off.advance_percent:g}" if off else "-",
+                     "Payment days": str(off.payment_days) if off else "-", "Total cost (Rs)": f"{round(o.total_cost):,}" if off else "-",
+                     "Chosen": "Yes" if o is mr.winner else ""})
+    st.subheader("Result")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    text = negotiate.explain_choice(mr)
+    (st.success if mr.winner else st.warning)(text)
+    if mr.winner and mr.winner.approval and mr.winner.approval.status == "needs_manager":
+        st.warning("The chosen vendor has medium risk: the purchase needs the Finance Head's approval before it is final (B5).")
+    chart = pd.DataFrame([{"Vendor": o.quote.vendor_name, "At list price": round(o.quote.total_at_list),
+                           "After negotiation": round(o.total_cost) if o.total_cost else None} for o in mr.outcomes if not o.blocked]).set_index("Vendor")
+    st.caption("Total cost in rupees (price after discount plus every one-time fee). A vendor with no agreement has no second bar.")
+    st.bar_chart(chart)
+    problems = negotiate.audit_multi(mr)
+    if problems:
+        st.error("Rule check found problems: " + "; ".join(problems))
+    else:
+        st.caption(f"Rule check: none of the {mr.turns} offers broke a rule, and the chosen vendor is the cheapest of those that agreed inside the "
+                   f"buying rules. {mr.llm_turns} turns came from the language model and {mr.fallbacks} from the safe fallback.")
+    for o in mr.outcomes:
+        if o.result is None:
+            continue
+        with st.expander(f"Talks with {o.quote.vendor_name}: {o.status}"):
+            for t in o.result.turns:
+                render_turn(_turn_to_dict(t), "buyer")
+
+
+def page_vendor_comparison(user: dict) -> None:
+    eng = engine()
+    st.header("Vendor comparison")
+    st.caption("Ask several vendors to quote the same purchase. Your Buyer AI negotiates with each vendor's Seller AI at once, round by round, and may say "
+               "that a lower quote exists (never whose, never how much). When the rounds are over, plain code, not an AI, picks the vendor with the "
+               "lowest total cost among those that agreed inside the buying rules (B2). A high-risk vendor is never used (B5).")
+    vendors = pd.read_csv("data/vendors.csv")
+    con = db.connect(DB_PATH)
+    customers = [dict(r) for r in con.execute("SELECT customer_id, name, risk_level FROM customers ORDER BY name")]
+    products = [dict(r) for r in con.execute("SELECT product_id, name, list_price, unit_cost FROM products ORDER BY name")]
+    con.close()
+    c1, c2, c3 = st.columns(3)
+    company = c1.selectbox("Buying company", customers, format_func=lambda r: r["name"], key="mv_company")
+    product = c2.selectbox("Product", products, format_func=lambda r: f"{r['name']} (reference list Rs {r['list_price']:,.0f})", key="mv_product")
+    qty = c3.number_input("Quantity", min_value=1, value=20, step=1, key="mv_qty")
+    picked = st.multiselect("Vendors to ask (two to four)", list(vendors["name"]), default=list(vendors[vendors["risk_level"] != "high"]["name"][:3]),
+                            max_selections=4, key="mv_vendors")
+    c4, c5 = st.columns(2)
+    budget = c4.number_input("Your budget in rupees (private: no vendor ever sees it)", min_value=1000, value=1000000, step=10000, key="mv_budget")
+    rounds = c5.slider("Rounds with each vendor", 2, 5, 5, key="mv_rounds")
+    if len(picked) < 2:
+        st.info("Pick at least two vendors to compare.")
+        return
+    multi = make_multi_scenario(company["name"], company["risk_level"], product["name"], int(qty), float(product["list_price"]), float(product["unit_cost"]),
+                                float(budget), vendors[vendors["name"].isin(picked)])
+    st.subheader("The quotations at list price")
+    st.dataframe(pd.DataFrame([{"Vendor": q.vendor_name, "Risk": RISK_TEXT[q.scenario.vendor_risk], "List price (Rs)": round(q.scenario.list_price),
+                                "One-time fees (Rs)": round(q.scenario.one_time_fees), "Total at list (Rs)": round(q.total_at_list),
+                                "Within budget at list": "Yes" if q.total_at_list <= budget else "No"} for q in multi.quotes]),
+                 hide_index=True, width="stretch", column_config={c: st.column_config.NumberColumn(format="localized") for c in
+                                                                  ("List price (Rs)", "One-time fees (Rs)", "Total at list (Rs)")})
+    head, cheap = negotiate.headline_pick(multi), negotiate.quote_pick(multi)
+    if head is not None and cheap is not None and head.vendor_id != cheap.vendor_id:
+        st.warning(f"The lowest list price ({head.vendor_name}) is not the lowest total cost at list price ({cheap.vendor_name}): fees decide (B2).")
+    with st.expander("What we remember about these vendors (negotiation memory)"):
+        st.caption("Simulated history, generated for the project. The Buyer AI reads the same summary as background.")
+        for q in multi.quotes:
+            st.markdown(f"**{q.vendor_name}**")
+            st.text(eng.memory.buyer_briefing(q.vendor_id, product["name"], int(qty)))
+    key = (company["customer_id"], product["product_id"], int(qty), float(budget), tuple(picked), int(rounds))
+    if st.button("Negotiate with these vendors"):
+        with st.spinner("The AI agents are negotiating with each vendor..."):
+            try:
+                agents = negotiate.make_agents(multi, eng.seller_index, eng.buyer_index, eng.seller_llm, eng.buyer_llm, memory=eng.memory)
+                st.session_state["multi_result"] = (key, negotiate.negotiate_multi(multi, agents, max_rounds=int(rounds)))
+            except llm.QuotaExhausted:
+                st.error("The AI's daily limit is used up. Try again later.")
+                return
+            except Exception as err:  # keep the page alive if the LLM is unreachable
+                st.error(f"The AI could not answer ({type(err).__name__}). Try again.")
+                return
+    saved = st.session_state.get("multi_result")
+    if saved and saved[0] == key:
+        show_multi_result(saved[1])
+
+
 # --------------------------------------------------------------------------- main
 
 PAGE_FUNCS = {"My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
               "Approvals": page_approvals, "Dashboard": page_dashboard, "Quote reader": page_quote_reader,
-              "Contract check": page_contract_check}
+              "Vendor comparison": page_vendor_comparison, "Contract check": page_contract_check}
 
 
 def main() -> None:

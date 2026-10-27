@@ -253,7 +253,9 @@ def waiting_for(s: Session) -> tuple | None:
 
 class Engine:
     def __init__(self, store: Store, seller_index: PolicyIndex, buyer_index: PolicyIndex, seller_llm=None, buyer_llm=None,
-                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180):
+                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None):
+        """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8)."""
+        self.memory = memory
         self.store, self.seller_index, self.buyer_index = store, seller_index, buyer_index
         self.seller_llm, self.buyer_llm, self.explain_llm = seller_llm, buyer_llm, explain_llm
         self.use_llm_explanations, self.claim_seconds = use_llm_explanations, claim_seconds
@@ -276,7 +278,9 @@ class Engine:
     # ---- helpers
     def _agent(self, s: Session, side: str):
         if side == "seller":
-            return SellerAgent(s.scenario, self.seller_index, llm=self.seller_llm)
+            sc, memory = s.scenario, self.memory
+            brief = (lambda: memory.seller_briefing(sc.customer_name, sc.product_name, sc.qty)) if memory else None
+            return SellerAgent(sc, self.seller_index, llm=self.seller_llm, briefing=brief)
         return BuyerAgent(s.scenario, self.buyer_index, llm=self.buyer_llm)
 
     def _explain_for(self, s: Session, side: str, offer: Offer, ap: Approval) -> str:

@@ -15,7 +15,7 @@ import explain
 import scoring
 from agents import BaseAgent, Turn, offer_dict
 from humans import HumanContext
-from negotiate import Result, agreement_exists
+from negotiate import Result, agreement_exists, stalled
 from scenarios import Scenario
 
 
@@ -184,11 +184,7 @@ class Orchestrator:
     @staticmethod
     def _stalled(turns: list) -> bool:
         """True when both sides just repeated the offers they made in the previous round."""
-        if len(turns) < 4:
-            return False
-        prev_seller, prev_buyer, seller, buyer = turns[-4:]
-        offers = (prev_seller.offer, prev_buyer.offer, seller.offer, buyer.offer)
-        return all(o is not None for o in offers) and prev_seller.offer == seller.offer and prev_buyer.offer == buyer.offer
+        return stalled(turns)
 
     def _next_round(self, st: State) -> dict:
         if self.stop_when_repeated and self._stalled(st["turns"]):
