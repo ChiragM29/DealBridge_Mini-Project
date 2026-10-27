@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 720 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 807 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -276,4 +276,34 @@ python eval_memory.py                                                           
 Log in as `procure` and open **Vendor comparison**, or as `sales` and open the **Seller desk** (the memory card). The free daily limit of a hosted model ends after about
 12 purchases with three vendors, so the language-model runs are best split over days or run with `LLM_PROVIDER=ollama` (about 7 minutes a purchase on a laptop CPU).
 The measured results, and what they do and do not show, are in `FEATURES.md` under "Several vendors and negotiation memory results (Step 10)".
+
+
+## Step 11: reminders, morning digest and the Telegram bot (C11, A2, A1)
+
+| File | What it does |
+|---|---|
+| `reminders.py` | Payment reminders that grow firmer until the payment is recorded, `record_payment`, and the demo clock |
+| `digest.py` | The morning digest: your move, approvals, payments overdue and due soon, open reminders, from the database |
+| `phone.py` | What the bot says, with no Telegram in it: reading a one-line deal, the answers, linking a chat with a six-digit code |
+| `bot.py` | The Telegram bot (python-telegram-bot): carries `phone.py`'s answers and sends the morning digest and the reminders |
+| `eval_phone.py` | Marks the one-line reader on made-up messages written in three sets of wordings |
+| `app.py` | A **Morning digest** page for every role: the digest, recording a payment, the demo clock and "Get this on your phone" |
+| `db.py` | New tables: `settings` (the demo clock), `telegram_links`, `link_codes`, `reminder_pushes` |
+
+```powershell
+pip install -r requirements.txt           # adds python-telegram-bot and apscheduler
+python eval_phone.py --seeds 700-709      # how well the one-line reader works (a few seconds)
+```
+
+Try it without Telegram: log in as `sales`, open **Morning digest**, open **Demo clock** and press **Simulate 3 days later**.
+
+**The bot on a phone** (needs a free Telegram account on the phone):
+1. In Telegram, open `@BotFather`, send `/newbot`, and copy the token it gives you.
+2. `python setup_env.py --telegram` (the token is typed hidden and saved only in `.env`).
+3. `python bot.py` and leave it running (stop with Ctrl+C). Start the web app as usual in another window.
+4. In the web app open **Morning digest**, press **Get this on your phone**, and send the bot `/link` and the code. Then try `/digest` or `/check 50 laptops, 12% off, 60 days, Shree Traders`.
+
+Telegram sees what the bot sends (customer names and amounts); passwords are never sent. The bot has not been run against the real Telegram service by the project's author: its code is tested
+with fake Telegram objects. The measured results are in `FEATURES.md` under "Reminders, morning digest and the Telegram bot (Step 11)".
+
 

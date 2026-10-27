@@ -6,6 +6,7 @@ The key you type is hidden, is written only to .env (which git ignores), and is 
 import getpass
 import re
 import shutil
+import sys
 from pathlib import Path
 
 KEY_NAMES = {"groq": "GROQ_API_KEY", "gemini": "GEMINI_API_KEY"}
@@ -27,10 +28,31 @@ def set_env_value(path, name: str, value: str) -> None:
     p.write_text("\n".join(out) + "\n", encoding="utf8")
 
 
+TOKEN_SHAPE = re.compile(r"^\d{6,12}:[A-Za-z0-9_-]{30,}$")
+
+
+def telegram_main(path: Path) -> None:
+    """Save the bot token from @BotFather: typed hidden, written only to .env, never printed."""
+    token = getpass.getpass("Paste the token @BotFather gave you (nothing shows as you type), then press Enter: ").strip()
+    if not TOKEN_SHAPE.match(token):
+        raise SystemExit("That does not look like a bot token (it is digits, a colon, then letters and digits). Nothing was changed.")
+    set_env_value(path, "TELEGRAM_BOT_TOKEN", token)
+    print(f"Saved to {path.resolve()}")
+    try:
+        import httpx
+
+        reply = httpx.get(f"https://api.telegram.org/bot{token}/getMe", timeout=15).json()
+        print("Telegram says the bot is:", "@" + reply["result"]["username"] if reply.get("ok") else "not accepted (check the token)")
+    except Exception as err:  # no internet, for example
+        print(f"The token was saved, but the check with Telegram failed: {type(err).__name__}")
+
+
 def main() -> None:
     path = Path(".env")
     if not path.exists():
         shutil.copy(".env.example", path)
+    if sys.argv[1:] == ["--telegram"]:
+        return telegram_main(path)
     provider = input("Which provider are you using, groq or gemini? [groq]: ").strip().lower() or "groq"
     if provider not in KEY_NAMES:
         raise SystemExit("Please type groq or gemini. Nothing was changed.")

@@ -24,11 +24,14 @@ import auth
 import contracts
 import dashboard
 import db
+import digest
 import llm
 import memory
 import negotiate
 import ocr
+import phone
 import quotes
+import reminders
 import rules
 import whatif
 from insights import Insights
@@ -911,9 +914,106 @@ def page_vendor_comparison(user: dict) -> None:
         show_multi_result(saved[1], bool(rules_only))
 
 
+# ---------------------------------------------------------------------------- morning digest
+
+def page_digest(user: dict) -> None:
+    role = user["role"]
+    seller = auth.ROLE_SIDE[role] == "seller"
+    st.header("Morning digest")
+    con = db.connect(DB_PATH)
+    try:
+        reminders.sync(con)
+        offset, as_of = reminders.clock_offset(con), reminders.today(con)
+        me = auth.get_user(con, user["username"])
+        chats = con.execute("SELECT COUNT(*) FROM telegram_links WHERE user_id = ?", (me.user_id,)).fetchone()[0]
+    finally:
+        con.close()
+    st.caption(f"What needs you today, read from the database. Today is {as_of:%d %b %Y}"
+               + (f" on the demo clock, {offset} days ahead of the real date." if offset else "."))
+    d = digest.build(DB_PATH, role, as_of)
+    cols = st.columns(4 if seller else 2)
+    cols[0].metric("Your move", len(d["actions"]))
+    cols[1].metric("Waiting for your approval", len(d["approvals"]))
+    if seller:
+        cols[2].metric("Payments overdue", len(d["payments"]["overdue"]))
+        cols[3].metric("Due within 7 days", len(d["payments"]["due_soon"]))
+    for title, rows in (("Your move", d["actions"]), ("Waiting for your approval", d["approvals"])):
+        if rows:
+            st.subheader(title)
+            st.dataframe(pd.DataFrame([{"Deal": r["deal_id"], "Customer": r["customer"], "Product": r["product"], "Qty": r["qty"], "What": r["what"]} for r in rows]),
+                         hide_index=True, width="stretch")
+    if seller:
+        for title, rows in (("Payments overdue", d["payments"]["overdue"]), ("Payments due within 7 days", d["payments"]["due_soon"])):
+            if rows:
+                st.subheader(title)
+                st.dataframe(pd.DataFrame([{"Deal": r["deal_id"], "Customer": r["customer"], "Balance (Rs)": round(r["balance"]), "Due": r["due"],
+                                            "Days overdue": r["days_overdue"]} for r in rows]), hide_index=True, width="stretch",
+                             column_config={"Balance (Rs)": st.column_config.NumberColumn(format="localized")})
+        if d["reminders"]:
+            st.subheader("Reminders")
+            for r in d["reminders"]:
+                st.write(f"- {r['message']}")
+        if not (d["actions"] or d["approvals"] or d["reminders"] or d["payments"]["overdue"] or d["payments"]["due_soon"]):
+            st.success("Nothing needs you right now.")
+        con = db.connect(DB_PATH)
+        try:
+            waiting = reminders.pending(con, as_of)
+        finally:
+            con.close()
+        with st.expander("Record that a payment arrived"):
+            if waiting.empty:
+                st.write("No won deal is waiting for its balance.")
+            else:
+                label = lambda i: f"Deal {waiting.at[i, 'deal_id']}: {waiting.at[i, 'customer']}, {dashboard.money(waiting.at[i, 'balance'])}, due {waiting.at[i, 'due']:%d %b %Y}"
+                pick = st.selectbox("Deal", list(waiting.index), format_func=label, key="paid_deal")
+                if st.button("The payment arrived", key="paid_button"):
+                    con = db.connect(DB_PATH)
+                    try:
+                        late = reminders.record_payment(con, int(waiting.at[pick, "deal_id"]), role, as_of)
+                    finally:
+                        con.close()
+                    st.session_state["paid_note"] = f"Deal {int(waiting.at[pick, 'deal_id'])} recorded as paid" + (f", {late:g} days late." if late else ", on time.")
+                    st.rerun()
+        if st.session_state.get("paid_note"):
+            st.success(st.session_state.pop("paid_note"))
+        with st.expander("Demo clock"):
+            st.caption("Payments take weeks to fall due, so the demo can move the clock that reminders and this digest use. Every other page keeps the real date.")
+            days = int(st.number_input("Days", min_value=1, max_value=reminders.MAX_MOVE_DAYS, value=3, step=1, key="clock_days"))
+            b1, b2 = st.columns(2)
+            if b1.button(f"Simulate {days} days later", key="clock_move"):
+                con = db.connect(DB_PATH)
+                try:
+                    reminders.move_clock(con, days)
+                finally:
+                    con.close()
+                st.rerun()
+            if b2.button("Back to the real date", key="clock_reset"):
+                con = db.connect(DB_PATH)
+                try:
+                    reminders.reset_clock(con)
+                finally:
+                    con.close()
+                st.rerun()
+    elif not (d["actions"] or d["approvals"]):
+        st.success("Nothing needs you right now.")
+    with st.expander("Get this on your phone (Telegram)"):
+        st.caption("The Telegram bot sends this digest every morning and answers one-line deal checks. Telegram sees what it sends (customer names and amounts); "
+                   "passwords are never sent. The bot needs a token from @BotFather: see the README, Step 11.")
+        st.write("This account has a linked chat." if chats else "No chat is linked to this account yet.")
+        if st.button("Make a code", key="link_code_button"):
+            con = db.connect(DB_PATH)
+            try:
+                st.session_state["link_code"] = phone.new_link_code(con, me.user_id)
+            finally:
+                con.close()
+        if st.session_state.get("link_code"):
+            st.code(f"/link {st.session_state['link_code']}")
+            st.caption("Send this to the bot in Telegram within 10 minutes. It works once.")
+
+
 # --------------------------------------------------------------------------- main
 
-PAGE_FUNCS = {"My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
+PAGE_FUNCS = {"Morning digest": page_digest, "My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
               "Approvals": page_approvals, "Dashboard": page_dashboard, "Quote reader": page_quote_reader,
               "Vendor comparison": page_vendor_comparison, "Contract check": page_contract_check}
 

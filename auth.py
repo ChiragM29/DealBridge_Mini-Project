@@ -22,10 +22,10 @@ ROLE_LABEL = {
 }
 ROLE_SIDE = {"salesperson": "seller", "sales_manager": "seller", "procurement_officer": "buyer", "finance_head": "buyer"}
 ROLE_PAGES = {
-    "salesperson": ("Seller desk", "Contract check", "Negotiation room"),
-    "sales_manager": ("Approvals", "Dashboard", "Contract check", "Negotiation room"),
-    "procurement_officer": ("My purchases", "Quote reader", "Vendor comparison", "Contract check", "Negotiation room"),
-    "finance_head": ("Approvals", "Quote reader", "Vendor comparison", "Contract check", "Negotiation room"),
+    "salesperson": ("Seller desk", "Morning digest", "Contract check", "Negotiation room"),
+    "sales_manager": ("Approvals", "Dashboard", "Morning digest", "Contract check", "Negotiation room"),
+    "procurement_officer": ("My purchases", "Quote reader", "Vendor comparison", "Morning digest", "Contract check", "Negotiation room"),
+    "finance_head": ("Approvals", "Quote reader", "Vendor comparison", "Morning digest", "Contract check", "Negotiation room"),
 }
 MANAGER_FOR_SIDE = {"seller": "sales_manager", "buyer": "finance_head"}
 ITERATIONS = 200_000

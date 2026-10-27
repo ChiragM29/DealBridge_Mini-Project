@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 27 October 2026 (Steps 0 to 10).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". Step 10 (several vendors and negotiation memory) is in both: Section 7 part D of the report, and the slides "Vendor comparison: three at once", "Negotiation memory" and "Vendors and memory: the numbers".
+**Last sync: 27 October 2026 (Steps 0 to 10; Step 11 not yet).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". Step 10 (several vendors and negotiation memory) is in both: Section 7 part D of the report, and the slides "Vendor comparison: three at once", "Negotiation memory" and "Vendors and memory: the numbers". **Step 11 (reminders, morning digest, Telegram bot) is built and tested but is not in the report and slides yet.**
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -25,14 +25,14 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 | C8 | What-if slider | `app.py` | Moving the sliders changes the margin to the value `tools.py` gives (tested against a hand calculation); health colour and the closest allowed offer update with it | 4 | Done: seller desk what-if calculator with a margin chart |
 | C9 | Buyer and seller on separate computers | `app.py` | Live demo on two laptops over the same Wi-Fi | 4 | In progress: the app runs from a shared database and the server answers on this computer's Wi-Fi address; the live demo on two laptops is still to be done |
 | C10 | Dashboard | `dashboard.py`, `app.py` | Deals won and lost, average margin and pending payments match the database | 7 | Done: `dashboard.py` and the Sales Manager's Dashboard page; numbers tested against plain SQL; seen working in a real browser |
-| C11 | Smart reminders until payment | `reminders.py` | "Simulate 3 days later" creates a reminder; reminders stop when the deal closes | 11 | Not started |
+| C11 | Smart reminders until payment | `reminders.py` | "Simulate 3 days later" creates a reminder; reminders stop when the deal closes | 11 | Done: 19 tests and 3 page tests (Step 11). A won deal whose payment is not recorded gets reminders that grow firmer (3 days before, on the due date, 3, 7 and 14 days late); one is open per deal at a time, a high-risk customer is sent to the Sales Manager at 7 days, and recording the payment (or losing the deal) closes them all. "Simulate 3 days later" on the Morning digest page moves the demo clock. The reminders reach the phone through the bot (A1) |
 
 ## Everyday-use features (A)
 
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
-| A1 | Telegram bot | `bot.py` | One-line message returns margin, risk and a suggestion on a phone | 11 | Not started |
-| A2 | Morning digest | `digest.py` | Lists actions, pending approvals and payments due, matching the database | 11 | Not started |
+| A1 | Telegram bot | `bot.py` | One-line message returns margin, risk and a suggestion on a phone | 11 | In progress: the bot is built and tested without Telegram (40 + 10 tests and one page test; a one-line deal is read right in 100% of 600 messages in each of three sets of wordings after fixes, 78% on a first look at the last set). It has not yet been run against the real Telegram service or on a phone: that needs the team's bot token from @BotFather |
+| A2 | Morning digest | `digest.py` | Lists actions, pending approvals and payments due, matching the database | 11 | Done: 10 tests and 4 page tests (Step 11). Your move, approvals waiting, payments overdue and due within 7 days, and open reminders, each read from the database now; tests compare the figures with a direct SQL query and with the dashboard. On the Morning digest page and, every morning, on the phone (A1) |
 | A3 | Customer card and price memory | `app.py` | Past deals, average discount and average delay match a direct SQL query | 12 | Not started |
 | A4 | Quotation and deal-summary PDF | `pdfs.py` | PDF terms and numbers match the deal record | 12 | Not started |
 | A5 | Fairness meter | `scoring.py` | Value computed from both sides' distance to their ideal; unit-tested | 12 | Not started |
@@ -89,7 +89,7 @@ The synopsis conclusion lists these measurements. Each has a row here.
 | PaddleOCR | Scanned quotes (B6): installed and run on the test quotes (its own environment, `ocr_paddle_worker.py`); the app's default engine is RapidOCR, which runs the same PP-OCR models through ONNX Runtime (comparison below) | Abstract and reference [14] |
 | SQLite | Database | Abstract |
 | Streamlit | Web interface (C8, C9, C10, A3, A7) | Abstract |
-| python-telegram-bot | Telegram bot (A1) | Abstract |
+| python-telegram-bot | Telegram bot (A1): built and tested with fake Telegram objects; not yet run against the real service. Its job queue (APScheduler) sends the digest and the reminders | Abstract |
 | Groq or Gemini API, or a local Ollama model | Language model for agents and explanations | Abstract |
 
 If a tool cannot be installed or does not work well enough (for example PaddleOCR or Prophet on Windows),
@@ -612,6 +612,72 @@ Design decisions and limits:
 - **The vendors' costs are the reseller's reference costs scaled by a factor.** The page never shows them; only quoted prices and fees, and the agreed terms, are shown to the buyer.
 - **Checked in a real browser on 27 October 2026:** the Vendor comparison page (the quotation table, the vendor memory, two negotiations with the local model that ended with no deal, 128 and 177 seconds, and one with rule-only agents that chose a vendor in 4 seconds) and the Seller desk memory card. The check found two display faults the tests had missed, both fixed: a vendor with no deal showed "None" in the terms and total columns (now a dash, tested), and the bar chart stacked "at list price" and "after negotiation" into one bar per vendor, as if the cost were the sum of the two (now side by side). The local 7B model could not close a purchase of 20 laptops in 2 or 5 rounds, which is why the tick box was added; the language model of the evaluation (gpt-oss-120b) did.
 - **Single negotiations (My purchases, the Negotiation room) are unchanged**, except that the Seller AI is now briefed from the memory; nothing else about them changed.
+
+## Reminders, morning digest and the Telegram bot (Step 11)
+
+### Payment reminders (C11) and the demo clock
+
+A **pending payment** is a won deal whose payment is not recorded (the dashboard's definition): its due date is the day it was created plus its payment days, and the advance counts as
+already received. Each one gets reminders that grow firmer as the date passes:
+
+| Reminder | When | What it says |
+|---|---|---|
+| upcoming | 3 days before the due date | falls due in 3 days |
+| due | on the due date | is due today |
+| overdue_3 | 3 days late | send a friendly reminder |
+| overdue_7 | 7 days late | call the customer; for a high-risk customer, ask the Sales Manager before giving more credit |
+| overdue_14 | 14 days late | escalate to the Sales Manager |
+
+One reminder is open per deal at a time: a firmer one replaces the one before it, and a clock that jumps 20 days makes one reminder, not four. **Recording the payment** (seller roles only; it sets
+the deal's days late, which the credit model and the dashboard learn from) or losing the deal closes every reminder of that deal and none is made afterwards. Nothing is sent by email or text:
+reminders appear on the Morning digest page and go to the phone through the bot.
+
+**The demo clock.** Payments take weeks to fall due, so the Morning digest page has a "Demo clock" (seller roles): **Simulate 3 days later** (or any number up to 366) moves the date that reminders and
+the digest use, and **Back to the real date** returns it. It is stored in the database and only these two features read it; every other page uses the real date.
+
+### Morning digest (A2)
+
+What needs this person today: **your move** (a negotiation where it is their own seat's turn; an AI seat needs nobody), **approvals waiting** (as the Sales Manager or the Finance Head), and, on the seller
+side only, **payments overdue**, **payments due within 7 days** and the **open reminders**. The buyer side sees no payments, because the deals table is the seller's record with its margins and receivables.
+Every figure is read from the database when asked; the tests compare them with a direct SQL query and with `dashboard.kpis`.
+
+### The Telegram bot (A1)
+
+A phone gets three things, one line each: `/check 50 laptops, 12% off, 60 days, Shree Traders` (the seller roles get margin, health, the model's late-payment chance, a better offer and the best-profit
+discount; the buyer roles get the total cost against a budget they type, for example `budget 6 lakh`, and the closest allowed counter-offer, and never the seller's margin or cost), `/digest` and `/reminders`.
+A deal can also be typed without the command. While `python bot.py` runs, the bot sends the digest every morning (08:00 local time, `DIGEST_TIME` in `.env`) and each reminder once to every linked seller chat
+(checked every 30 minutes).
+
+**Linking.** A chat is anonymous until it is linked: the web app shows a six-digit code (Morning digest, "Get this on your phone"), valid 10 minutes and usable once, and `/link 123456` in the chat ties it to that
+user and role. After 5 wrong codes a chat is locked out for a minute. Passwords never go through Telegram. **Privacy:** Telegram sees what the bot sends (customer names, amounts), and bot chats are not end-to-end
+encrypted; the bot's help message says so.
+
+**How well it reads a line** (`eval_phone.py`: made-up messages generated from a deal whose answer is known, written in several ways; each field is marked, and so is the margin in the answer, against the
+what-if calculator for the true deal):
+
+| Wordings | First look | After the fixes (fresh seeds, 600 messages each) |
+|---|---|---|
+| Seen: the four the reader was built around | 100% (an error in the first version of the evaluation hid this) | 100% |
+| Unseen: 8 written afterwards | 83.0% of 300 messages with every stated field right, 2.3% not understood, the margin in the answer right 83.0% | 100% |
+| Newer: 8 written last, after the first fixes | 78.0% of 600 (days 87.0%, discount 91.0%); no message was refused | 100% (these are now fitted, so no longer a fair test) |
+
+The faults found by looking, all general and fixed: a quantity followed by a comma ("x 75, ..."), the word "percent", a day count written "90d" or "60-day", and "% less" for a discount; a quantity of 0 crashed the
+calculator, so the answer is now a plain sentence. When a field is not found the bot says so ("Assumed: no advance, 30 days to pay") instead of guessing quietly.
+Limits: the messages were written by the team, so real people will type things not tried here; the numbers say the reader works on these wordings, not on every way to write a deal.
+
+**Not done.** The bot has not been run against the real Telegram service or on a phone (it needs a token from @BotFather, saved with `python setup_env.py --telegram`); its handlers were tested with fake Telegram
+objects, and the library's job scheduler was checked to hold the two scheduled jobs. A1 stays "in progress" until the team has linked a phone and received a digest.
+
+## Morning digest in the app (Step 11)
+
+| Page | Who | What the person sees |
+|---|---|---|
+| Morning digest | everyone | Counts and tables of what needs them today (your move, approvals waiting; for the seller roles also payments overdue and due within 7 days and the open reminders); an expander to record that a payment arrived (seller roles); the Demo clock (seller roles); and "Get this on your phone": a button that makes the six-digit code and says whether a chat is already linked |
+
+Design decisions and limits:
+- **Everything comes from the database now**, so the page, the phone and the dashboard agree. Opening the page runs the reminder check, so reminders are also made when nobody runs the bot.
+- **The demo clock is shared**: moving it changes the digest and the reminders for every user until it is moved back. It is for demonstrations.
+- **A payment can only be recorded by the seller side**, in the function as well as the page, and only for a won deal that has no payment yet.
 
 ## Numbers the report and slides promise
 

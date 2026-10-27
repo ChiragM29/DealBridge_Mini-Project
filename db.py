@@ -85,6 +85,30 @@ CREATE TABLE IF NOT EXISTS negotiations (
     updated       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS telegram_links (
+    chat_id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (user_id),
+    linked  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS link_codes (
+    code    TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (user_id),
+    expires REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reminder_pushes (
+    reminder_id INTEGER NOT NULL REFERENCES reminders (reminder_id),
+    chat_id     INTEGER NOT NULL,
+    PRIMARY KEY (reminder_id, chat_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_deal_kind ON reminders (deal_id, kind);
 CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
 CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);
 """
