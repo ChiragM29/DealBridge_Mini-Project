@@ -978,6 +978,10 @@ def page_digest(user: dict) -> None:
             st.success(st.session_state.pop("paid_note"))
         with st.expander("Demo clock"):
             st.caption("Payments take weeks to fall due, so the demo can move the clock that reminders and this digest use. Every other page keeps the real date.")
+            if not waiting.empty:
+                first = waiting.iloc[0]
+                st.caption(f"The next payment, deal {int(first['deal_id'])}, falls due on {first['due']:%d %b %Y}, in {(first['due'].date() - as_of).days} days. "
+                           "Its first reminder comes 3 days before that: move the clock close to it.")
             days = int(st.number_input("Days", min_value=1, max_value=reminders.MAX_MOVE_DAYS, value=3, step=1, key="clock_days"))
             b1, b2 = st.columns(2)
             if b1.button(f"Simulate {days} days later", key="clock_move"):

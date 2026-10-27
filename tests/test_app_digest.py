@@ -68,6 +68,8 @@ def test_simulating_days_later_creates_a_reminder_and_the_clock_can_go_back(web)
     con.close()
     at = digest_page(web, "sales")
     assert not any("falls due" in m.value for m in at.markdown)
+    due = date.today() + timedelta(days=6)
+    assert any(f"falls due on {due:%d %b %Y}, in 6 days" in c.value for c in at.caption)  # the page says where to move the clock
     by_label(at.button, "Simulate 3 days later").click()
     at.run()
     assert not at.exception
