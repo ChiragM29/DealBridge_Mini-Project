@@ -1,0 +1,115 @@
+{
+ "vendor": "Hoysala Tech Supplies",
+ "layout": "table",
+ "qty": 12,
+ "list_price": 58000.0,
+ "items": [
+  {
+   "description": "Business laptop 14 inch",
+   "qty": 12,
+   "list_price": 58000.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 640320.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 4000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 12000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "training",
+   "amount": 9500.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  },
+  {
+   "category": "setup",
+   "amount": 6000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": true
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 45,
+ "years": null,
+ "headline_total": 760297.6,
+ "true_total": 792747.6,
+ "spec": {
+  "seed": 9001,
+  "layout": "table",
+  "vendor": "Hoysala Tech Supplies",
+  "address": "No. 51, Ashoka Road, Mysuru 570010",
+  "number": "Q-9001",
+  "date": "12/10/2026",
+  "items": [
+   [
+    "Business laptop 14 inch",
+    12,
+    58000.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation & commissioning",
+    "amount": 4000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   },
+   {
+    "category": "delivery",
+    "label": "Delivery and freight",
+    "amount": 12000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 0
+   },
+   {
+    "category": "training",
+    "label": "User training",
+    "amount": 9500.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 0
+   },
+   {
+    "category": "setup",
+    "label": "Set-up and configuration",
+    "amount": 6000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": true,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 45,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "arial",
+  "variant": 3
+ }
+}

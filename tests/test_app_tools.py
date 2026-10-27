@@ -23,9 +23,11 @@ def fresh_caches():
 
 
 def key_of(name: str) -> dict:
+    """The answer key written beside a sample file (a scan shares the key of its PDF)."""
     stem = Path(name).stem
-    seed = stem.split("_")[1]
-    return json.loads((SAMPLES / ("quotes" if name.startswith("quote") else "contracts") / f"{Path(name).name.split('_')[0]}_{seed}.json").read_text(encoding="utf8"))
+    for suffix in ("_clean", "_phone", "_poor"):
+        stem = stem.removesuffix(suffix)
+    return json.loads((SAMPLES / ("quotes" if name.startswith("quote") else "contracts") / f"{stem}.json").read_text(encoding="utf8"))
 
 
 def sample_quote_with_hidden_fees(n: int = 1) -> list[str]:
@@ -286,3 +288,17 @@ def test_a_quote_paid_wholly_in_advance_is_not_warned_about_zero_days_and_the_ta
     table = at.dataframe[0].value  # the comparison
     for column in ("Vendor's own total (Rs)", "Hidden fees (Rs)", "Total cost (Rs)"):
         assert all(float(v) == round(float(v)) for v in table[column])
+
+
+def test_the_demo_pair_shows_that_the_cheaper_vendor_total_is_not_the_cheaper_quotation(web):
+    a, b = key_of("quote_demo_a.pdf"), key_of("quote_demo_b.pdf")
+    assert a["headline_total"] < b["headline_total"] and a["true_total"] > b["true_total"]  # what the pair is made to show
+    assert sum(f["hidden"] for f in a["fees"]) == 3 and sum(f["hidden"] for f in b["fees"]) == 0
+    at = goto(logged_in(web, "procure"), "Quote reader")
+    at.multiselect[0].select("quote_demo_a.pdf").run()
+    at.multiselect[0].select("quote_demo_b.pdf").run()
+    assert not at.exception
+    table = at.dataframe[0].value
+    assert list(table["Quotation"]) == ["quote_demo_b.pdf", "quote_demo_a.pdf"]  # cheapest on total cost first
+    assert list(table["Total cost (Rs)"]) == [round(b["true_total"]), round(a["true_total"])]
+    assert any("is not the cheapest quotation once hidden fees are counted" in w.value and "quote_demo_a.pdf" in w.value for w in at.warning)

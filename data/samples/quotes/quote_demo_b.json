@@ -1,0 +1,83 @@
+{
+ "vendor": "Cauvery Business Systems",
+ "layout": "proforma",
+ "qty": 12,
+ "list_price": 60000.0,
+ "items": [
+  {
+   "description": "Business laptop 14 inch",
+   "qty": 12,
+   "list_price": 60000.0
+  }
+ ],
+ "discount_percent": 8.0,
+ "net_subtotal": 662400.0,
+ "fees": [
+  {
+   "category": "installation",
+   "amount": 4000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  },
+  {
+   "category": "delivery",
+   "amount": 3000.0,
+   "recurring": false,
+   "billing": null,
+   "hidden": false
+  }
+ ],
+ "tax_percent": 18.0,
+ "tax_included": false,
+ "advance_percent": 0.0,
+ "payment_days": 45,
+ "years": null,
+ "headline_total": 789892.0,
+ "true_total": 789892.0,
+ "spec": {
+  "seed": 9002,
+  "layout": "proforma",
+  "vendor": "Cauvery Business Systems",
+  "address": "No. 51, Ashoka Road, Mysuru 570010",
+  "number": "Q-9002",
+  "date": "12/10/2026",
+  "items": [
+   [
+    "Business laptop 14 inch",
+    12,
+    60000.0
+   ]
+  ],
+  "discount_percent": 8.0,
+  "fees": [
+   {
+    "category": "installation",
+    "label": "Installation & commissioning",
+    "amount": 4000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   },
+   {
+    "category": "delivery",
+    "label": "Delivery and freight",
+    "amount": 3000.0,
+    "recurring": false,
+    "billing": "yearly",
+    "hidden": false,
+    "sentence": 0
+   }
+  ],
+  "tax_percent": 18.0,
+  "tax_included": false,
+  "advance_percent": 0.0,
+  "payment_days": 45,
+  "years": 1,
+  "money": "indian",
+  "currency": "Rs",
+  "font": "arial",
+  "variant": 3
+ }
+}

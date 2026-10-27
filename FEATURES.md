@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 25 October 2026 (Steps 0 to 8).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. **Step 9 (quotations, OCR and contracts) is built and tested but is not in the report and slides yet.**
+**Last sync: 27 October 2026 (Steps 0 to 9).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts".
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -505,6 +505,7 @@ Design decisions and limits:
   a warning. Only the first 5 pages of a scanned PDF are read.
 - **OCR runs on the CPU in about 2 seconds a page** (RapidOCR). PaddleOCR is offered on the page, and through `DEALBRIDGE_OCR_ENGINE=paddle`, when its
   environment exists; it is much slower on a CPU and needs its own Python environment.
+- **A demo pair of quotations** (`quote_demo_a.pdf`, `quote_demo_b.pdf`, written by `make_samples.py`): the same 12 laptops from two vendors. A's own total (Rs 760,298) is Rs 29,594 lower than B's (Rs 789,892), but A's terms leave out Rs 27,500 of delivery, training and set-up fees, so its total cost is Rs 792,748 and B is the cheaper quotation by Rs 2,856. Picking both on the Quote reader shows the B2 warning; a test checks it.
 - **Checked in a real browser on 26 October 2026:** the Quote reader with two PDFs and a scan, the engine choice, the Contract check on a sample and the
   quotation upload on My purchases. The check found three display faults the tests had missed, now fixed and tested: totals shown with stray decimals
   ("670,428.8"), a product name that lost its own number ("Business laptop 14 inch" read as "Business laptop inch"), and a "payment within 0 days" warning on a

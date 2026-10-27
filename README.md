@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 675 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 676 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -228,7 +228,7 @@ buyer-side logins never see any of it. What is shown, and its limits, are in `FE
 | `contracts.py`, `data/contract_playbook.txt` | Checks a contract clause by clause against 12 risks (K1 to K12): keyword rules, plus an optional language-model reading whose answers are checked against the contract text |
 | `generate_quotes.py`, `generate_contracts.py` | Make fictional quotations (as PDFs and as scans) and contracts with planted risks, each with an answer key |
 | `eval_quotes.py`, `eval_contracts.py` | Mark the readers against the answer keys; the reporting runs use seeds that were not used to build them |
-| `make_samples.py`, `data/samples/` | The sample quotations and contracts the app offers for a demo (the same files as the reporting runs) |
+| `make_samples.py`, `data/samples/` | The sample quotations and contracts the app offers for a demo (the same files as the reporting runs), plus a demo pair of quotations (`quote_demo_a`, `quote_demo_b`) whose cheaper vendor total is not the cheaper quotation |
 | `app.py` | A **Quote reader** page (Procurement Officer, Finance Head), a **Contract check** page (everyone), and an optional quotation on a purchase request whose one-time fees count against the budget |
 
 ```powershell
