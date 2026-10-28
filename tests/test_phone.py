@@ -72,6 +72,17 @@ def test_the_customer_is_found_by_name(con):
     assert phone.parse_check(f"10 laptops 5% off for {HIGH_RISK_CUSTOMER}", *tables(con))["customer"]["risk_level"] == "high"
 
 
+@pytest.mark.parametrize("written", ["karnatakaAgencies", "karnataka agencies", "Karnatka Agencies", "karnataka agencys"])
+def test_the_customer_is_found_without_spaces_or_with_a_small_typo(con, written):
+    """Found on a real phone: names typed without a space ("kaveriInfotech") or with a slip of the thumb were not found."""
+    assert phone.parse_check(f"10 laptops 5% off 30 days {written}", *tables(con))["customer"]["name"] == CUSTOMER
+
+
+@pytest.mark.parametrize("written", ["kaveriTech", "lakshmi traders", "some company"])
+def test_a_name_that_is_not_a_customer_is_not_guessed(con, written):
+    assert phone.parse_check(f"10 laptops 5% off 30 days {written}", *tables(con))["customer"] is None
+
+
 @pytest.mark.parametrize("text, budget", [("budget 6 lakh", 600000), ("budget Rs 6,00,000", 600000), ("budget 1.2 crore", 12000000), ("budget of 450000", 450000),
                                           ("budget 75k", 75000), ("no money mentioned", None)])
 def test_a_budget_in_indian_words(text, budget):

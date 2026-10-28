@@ -137,7 +137,12 @@ def _match_product(text_words: list[str], products: list[dict]) -> dict | None:
     return best if best_score >= 0.82 else None
 
 
+def _squash(s: str) -> str:
+    return "".join(_words(s))
+
+
 def _match_customer(low: str, customers: list[dict]) -> dict | None:
+    """The customer's name, found as written, written without spaces ("kaveriTech") or with a small typo ("kavery tech")."""
     for c in sorted(customers, key=lambda c: -len(c["name"])):
         if c["name"].lower() in low:
             return c
@@ -145,7 +150,24 @@ def _match_customer(low: str, customers: list[dict]) -> dict | None:
     for c in customers:
         if all(w in words for w in _words(c["name"])):
             return c
-    return None
+    squashed = _squash(low)
+    for c in sorted(customers, key=lambda c: -len(_squash(c["name"]))):
+        if len(_squash(c["name"])) >= 6 and _squash(c["name"]) in squashed:
+            return c
+    text_words = _words(low)
+    best, best_score = None, 0.0
+    for c in customers:
+        target = _squash(c["name"])
+        if len(target) < 6:
+            continue
+        for i in range(len(text_words)):
+            run = ""
+            for w in text_words[i:i + 4]:
+                run += w
+                score = difflib.SequenceMatcher(None, run, target).ratio()
+                if score > best_score:
+                    best, best_score = c, score
+    return best if best_score >= 0.86 else None
 
 
 def parse_check(text: str, products: list[dict], customers: list[dict]) -> dict:
