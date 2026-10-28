@@ -136,7 +136,10 @@ def authenticate(con: sqlite3.Connection, username: str, password: str, throttle
     throttle.check(username)
     row = con.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username.strip(),)).fetchone()
     stored = row["password_hash"] if row else _DUMMY_HASH  # same work either way, so timing does not reveal valid names
-    ok = verify_password(password, stored) and row is not None
+    ok = verify_password(password, stored)
+    if not ok and password != password.strip():  # a phone keyboard often adds a space after a word
+        ok = verify_password(password.strip(), stored)
+    ok = ok and row is not None
     if not ok:
         throttle.failed(username)
         return None

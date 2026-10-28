@@ -55,6 +55,15 @@ def test_username_is_not_case_sensitive_but_password_is(con):
     assert auth.authenticate(con, "asha", "LONGENOUGH1", LoginThrottle()) is None
 
 
+def test_a_space_added_by_a_phone_keyboard_does_not_stop_the_login(con):
+    """Found on the first phone test: a phone keyboard adds a space after a word. The password itself is still case sensitive."""
+    auth.create_user(con, "asha", "Asha Rao", "salesperson", "longenough1")
+    for typed in ("longenough1 ", " longenough1", "longenough1  "):
+        assert auth.authenticate(con, "asha", typed, LoginThrottle()) is not None
+    assert auth.authenticate(con, "asha", "longenough2 ", LoginThrottle()) is None
+    assert auth.authenticate(con, "asha", "Longenough1 ", LoginThrottle()) is None
+
+
 def test_wrong_password_and_unknown_user_both_fail(con):
     auth.create_user(con, "asha", "Asha Rao", "salesperson", "longenough1")
     t = LoginThrottle()
