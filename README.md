@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 807 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 836 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -305,5 +305,20 @@ Try it without Telegram: log in as `sales`, open **Morning digest**, open **Demo
 
 Telegram sees what the bot sends (customer names and amounts); passwords are never sent. The bot has not been run against the real Telegram service by the project's author: its code is tested
 with fake Telegram objects. The measured results are in `FEATURES.md` under "Reminders, morning digest and the Telegram bot (Step 11)".
+
+
+## Step 12: customer card, PDFs, fairness meter, Hindi and Kannada (A3, A4, A5, A6)
+
+| File | What it does |
+|---|---|
+| `customer_card.py` | The customer card and price memory, read from the seller's deals table |
+| `pdfs.py` | The quotation PDF (both sides) and the confidential deal-summary PDF (seller side), made with ReportLab |
+| `scoring.py` | `price_room` and `fairness`: where an agreed price sits inside the room both policies allow |
+| `explain.py` | `explain_in`: the explanation in Hindi or Kannada (fixed sentences from the facts; a model translation only if it is in the right script and grounded) |
+| `app.py` | Customer card on the Seller desk; fairness band and PDF buttons on finished deals; "Explanations in" language choice in the sidebar |
+
+Open a finished deal in the Negotiation room to download the PDFs, or choose Hindi or Kannada in the sidebar and open Approvals. The Hindi and Kannada sentences have not been checked by a native reader.
+The details are in `FEATURES.md` under "Customer card, PDFs, fairness meter and Hindi and Kannada (Step 12)".
+
 
 

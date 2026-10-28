@@ -87,3 +87,36 @@ def worst_color(*colors: str) -> str:
 def deal_color(offer: Offer, s: Scenario) -> str:
     """One colour for the whole deal: the worse of the seller's and the buyer's view."""
     return worst_color(side_health("seller", offer, s).color, side_health("buyer", offer, s).color)
+
+
+# ------------------------------------------------------------------------------------------- fairness (A5)
+# Where an agreed price sits inside the room both policies allow. The lowest price either side's rules accept is the buyer's ideal and
+# the highest is the seller's; a fair deal shares the room. The room comes from both sides' private limits (the seller's cost, the buyer's
+# budget), so the pages show only a coarse band, never the share itself or the edges of the room.
+
+FAIR_BANDS = ((0.2, "leans strongly to the buyer"), (0.4, "leans to the buyer"), (0.6, "balanced"), (0.8, "leans to the seller"),
+              (1.01, "leans strongly to the seller"))
+
+
+def price_room(s: Scenario) -> tuple[float, float] | None:
+    """(lowest, highest) price after discount that some offer passing both sides' rules has. None when no offer passes both."""
+    feasible = []
+    for d2 in range(0, 41):  # discounts from 0% to 20% in steps of 0.5
+        for adv in range(0, 41, 5):
+            if any(not rules.check_seller_offer(o := Offer(s.qty, s.list_price, d2 / 2, float(adv), days, 0.0), s.unit_cost, s.customer_risk)
+                   and not rules.check_buyer_offer(o, s.budget, s.vendor_risk, s.one_time_fees) for days in range(45, 61, 5)):
+                feasible.append(s.qty * s.list_price * (1 - d2 / 200))
+                break
+    return (min(feasible), max(feasible)) if feasible else None
+
+
+def fairness(offer: Offer, s: Scenario) -> dict | None:
+    """seller_share: 0 = the buyer got all of the room, 1 = the seller did. score: 1 at the middle, 0 at either edge. None without a room."""
+    room = price_room(s)
+    if room is None:
+        return None
+    low, high = room
+    price = offer.qty * offer.list_price * (1 - offer.discount_percent / 100)
+    share = 0.5 if high - low < 0.5 else min(1.0, max(0.0, (price - low) / (high - low)))
+    band = next(label for limit, label in FAIR_BANDS if share < limit)
+    return {"seller_share": share, "score": 1 - abs(2 * share - 1), "band": band}

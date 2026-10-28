@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 28 October 2026 (Steps 0 to 11).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". Step 10 (several vendors and negotiation memory) is in both: Section 7 part D of the report, and the slides "Vendor comparison: three at once", "Negotiation memory" and "Vendors and memory: the numbers". Step 11 is in both too: Section 7 part E of the report, and the slides "Morning digest and reminders" and "Phone bot: reading a deal"; both say plainly that the bot has not been run on a real phone.
+**Last sync: 28 October 2026 (Steps 0 to 11; Step 12 not yet).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". Step 10 (several vendors and negotiation memory) is in both: Section 7 part D of the report, and the slides "Vendor comparison: three at once", "Negotiation memory" and "Vendors and memory: the numbers". Step 11 is in both too: Section 7 part E of the report, and the slides "Morning digest and reminders" and "Phone bot: reading a deal"; both say plainly that the bot has not been run on a real phone.
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -33,10 +33,10 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 |---|---|---|---|---|---|
 | A1 | Telegram bot | `bot.py` | One-line message returns margin, risk and a suggestion on a phone | 11 | In progress: the bot is built and tested without Telegram (40 + 10 tests and one page test; a one-line deal is read right in 100% of 600 messages in each of three sets of wordings after fixes, 78% on a first look at the last set). It has not yet been run against the real Telegram service or on a phone: that needs the team's bot token from @BotFather |
 | A2 | Morning digest | `digest.py` | Lists actions, pending approvals and payments due, matching the database | 11 | Done: 10 tests and 4 page tests (Step 11). Your move, approvals waiting, payments overdue and due within 7 days, and open reminders, each read from the database now; tests compare the figures with a direct SQL query and with the dashboard. On the Morning digest page and, every morning, on the phone (A1) |
-| A3 | Customer card and price memory | `app.py` | Past deals, average discount and average delay match a direct SQL query | 12 | Not started |
-| A4 | Quotation and deal-summary PDF | `pdfs.py` | PDF terms and numbers match the deal record | 12 | Not started |
-| A5 | Fairness meter | `scoring.py` | Value computed from both sides' distance to their ideal; unit-tested | 12 | Not started |
-| A6 | Kannada and Hindi explanations | `explain.py` | A fluent reader checks 10 explanations in each language | 12 | Not started |
+| A3 | Customer card and price memory | `app.py` | Past deals, average discount and average delay match a direct SQL query | 12 | Done: 4 tests and 2 page tests (Step 12). On the Seller desk: deals won and lost, usual discount, payment period and delay, value won, deals waiting for payment, and the earlier won deals for the same product; tests compare every customer with a direct query of the deals table (`customer_card.py`) |
+| A4 | Quotation and deal-summary PDF | `pdfs.py` | PDF terms and numbers match the deal record | 12 | Done: 5 tests and 1 page test (Step 12). `pdfs.py` makes a quotation (for both sides: terms, totals, advance and balance, no cost or margin) and a confidential deal summary (seller side only); the tests read the PDF text back and check every figure against the deal record |
+| A5 | Fairness meter | `scoring.py` | Value computed from both sides' distance to their ideal; unit-tested | 12 | Done: 12 tests and 1 page test (Step 12). Where the agreed price sits inside the room both policies allow, shown as a band and a 0 to 1 score; the page shows only the band, never the share or the edges of the room, which come from both sides' private limits |
+| A6 | Kannada and Hindi explanations | `explain.py` | A fluent reader checks 10 explanations in each language | 12 | In progress: the explanations are built in Hindi and Kannada and tested (fixed sentences from the same facts; a model translation is used only if it is in the right script and uses no number outside the facts). The fluent reader who checks 10 explanations in each language has not been found yet, so it is not counted as done |
 | A7 | Role-based login (salesperson, sales manager, procurement officer, finance head) | `auth.py` | Each of the four roles can open only its allowed pages (tests) | 4 | Done: 33 login tests and browser-style tests; each role sees only its own pages, passwords are salted hashes, repeated wrong passwords lock the account |
 
 ## Advanced AI and ML features (B)
@@ -678,6 +678,28 @@ Design decisions and limits:
 - **Everything comes from the database now**, so the page, the phone and the dashboard agree. Opening the page runs the reminder check, so reminders are also made when nobody runs the bot.
 - **The demo clock is shared**: moving it changes the digest and the reminders for every user until it is moved back. It is for demonstrations.
 - **A payment can only be recorded by the seller side**, in the function as well as the page, and only for a won deal that has no payment yet.
+
+## Customer card, PDFs, fairness meter and Hindi and Kannada (Step 12)
+
+**Customer card and price memory (A3).** On the Seller desk, for the deal's customer: size, sector, city, years trading and risk on file; deals won and lost, the usual discount and payment period of the won
+deals, the average delay in paying, the value won, and the won deals still waiting for payment; and, for the deal's product, the earlier won deals (date, quantity, discount, net unit price, payment days).
+Deals still being negotiated have no outcome and are left out. Seller side only: it shows the discounts the seller gave. The tests compare every one of the 50 customers with a direct query of the deals table.
+
+**Quotation and deal summary PDFs (A4).** After a deal is agreed, both sides can download the quotation (item, quantity, list price, discount, net unit price, total, advance, balance and payment period, with
+Indian digit grouping; taxes are not added because the project's money maths works before GST); the seller side can also download a confidential deal summary with margin, profit, the cost of waiting for payment,
+health, the explanation and the fairness band. The tests read the PDF text back and compare each figure with `tools.py`, and check that the quotation never contains the unit cost, a margin or the budget.
+
+**Fairness meter (A5).** `scoring.price_room` searches the offers that pass both sides' rules for the lowest price (the buyer's ideal) and the highest (the seller's); `scoring.fairness` says where the agreed
+price sits (0 = the buyer got all of the room, 1 = the seller did) and gives a score of 1 at the middle and 0 at either edge. The room comes from the seller's cost and the buyer's budget, so the pages show a
+band ("balanced", "leans to the seller", and so on) and the score, never the share or the edges. No room (for example a high-risk customer whose required advance exceeds what the buyer may pay) means no score.
+What it does not say: a balanced price is not a better deal for either side, and it measures price only, not payment terms.
+
+**Hindi and Kannada (A6).** A sidebar choice, "Explanations in", switches the "Explain this deal" text on the approval cards and in the room. The fixed text is written out in each language from the same facts, so
+every number comes from code and is the same as in English; a model may translate instead, and its text is kept only if at least 30% of its letters are in the language's script and every number in it (Devanagari and
+Kannada digits are read as numbers) is one of the facts' numbers; otherwise the fixed text is used. Product and customer names stay in English. **Not done:** the plan asks for a fluent reader to check 10 explanations
+in each language; that has not happened, so the grammar and wording of these sentences are written by the project's author with no native check. A6 stays in progress until someone fluent has read them.
+
+Limits: the PDFs use the standard Latin fonts, so they are in English; Hindi and Kannada are for the on-screen explanations.
 
 ## Numbers the report and slides promise
 

@@ -22,17 +22,21 @@ import streamlit as st
 
 import auth
 import contracts
+import customer_card
 import dashboard
 import db
 import digest
+import explain
 import llm
 import memory
 import negotiate
 import ocr
+import pdfs
 import phone
 import quotes
 import reminders
 import rules
+import scoring
 import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
@@ -232,11 +236,75 @@ def page_seller_desk(user: dict) -> None:
                 f"{o.payment_days} days, free extras Rs {o.freebies_cost:,.0f} (margin {w.closest_margin:.1f}%).")
     model_advice(deal_id, sc, w.offer, (f"d{deal_id}", f"a{deal_id}", f"p{deal_id}"), allowed=w.health.color != "red")
     memory_card(sc)
+    customer_card_view(sc, deal_id)
     curve = pd.DataFrame(whatif.margin_curve(sc, advance, days, extras)).set_index("discount")
     curve["10% minimum"] = 10.0
     st.line_chart(curve[["margin", "10% minimum"]], y_label="margin %", x_label="discount %")
     st.divider()
     seat_controls(eng, s, user)
+
+
+LANG_NAMES = {"English": "en", "Hindi": "hi", "Kannada": "kn"}
+
+
+def words_in(s, side: str, v: dict, offer: dict | None, text: str | None) -> str | None:
+    """The explanation in the language chosen in the sidebar. English is the stored text; Hindi and Kannada are made from the same facts."""
+    lang = LANG_NAMES.get(st.session_state.get("lang", "English"), "en")
+    if lang == "en" or not text or not offer:
+        return text
+    ap = scoring.approval(side, Offer(**offer), s.scenario)
+    return explain.explain_in(lang, side, Offer(**offer), s.scenario, ap, llm=engine().explain_llm, use_llm=engine().use_llm_explanations)
+
+
+def fairness_note(s, offer: dict) -> None:
+    """A coarse band for where the agreed price sits in the room both policies allow; never the share or the edges of the room (private limits)."""
+    f = scoring.fairness(Offer(**offer), s.scenario)
+    if f is not None:
+        st.caption(f"Fairness: the agreed price {f['band']} (fairness score {f['score']:.2f} of 1).")
+
+
+def deal_pdfs(s, side: str, offer: dict, v: dict) -> None:
+    """Download buttons: the quotation for both sides, the seller's confidential deal summary for the seller side only."""
+    o = Offer(**offer)
+    c1, c2 = st.columns(2)
+    c1.download_button("Download the quotation (PDF)", pdfs.quotation_pdf(s.deal_id, o, s.scenario), file_name=f"quotation_Q{s.deal_id}.pdf",
+                       mime="application/pdf", key=f"q{s.deal_id}{side}")
+    if side == "seller":
+        ap = scoring.approval("seller", o, s.scenario)
+        f = scoring.fairness(o, s.scenario)
+        c2.download_button("Download the deal summary (PDF, confidential)", pdfs.deal_summary_pdf(s.deal_id, o, s.scenario, ap, v.get("explanation") or "",
+                                                                                              f["band"] if f else None),
+                           file_name=f"deal_summary_{s.deal_id}.pdf", mime="application/pdf", key=f"d{s.deal_id}")
+
+
+def customer_card_view(sc, deal_id: int) -> None:
+    """A3: the customer card and price memory, from the seller's own deal history. Seller side only."""
+    con = db.connect(DB_PATH)
+    try:
+        row = con.execute("SELECT customer_id, product_id FROM deals WHERE deal_id = ?", (deal_id,)).fetchone()
+        c = customer_card.card(con, row["customer_id"], row["product_id"]) if row else None
+    finally:
+        con.close()
+    with st.expander("Customer card and price memory"):
+        if c is None:
+            st.write("This deal has no customer record.")
+            return
+        cu = c["customer"]
+        st.caption(f"{cu['name']}: {cu['size']} {cu['sector']} business in {cu['city']}, {cu['years_in_business']} years trading, risk {cu['risk_level']} on file. "
+                   "From your own finished deals; deals still being negotiated are left out.")
+        m = st.columns(4)
+        m[0].metric("Deals won / lost", f"{c['won']} / {c['lost']}")
+        m[1].metric("Usual discount", f"{c['avg_discount']:.1f}%" if c["avg_discount"] is not None else "-")
+        m[2].metric("Usual payment period", f"{c['avg_payment_days']:.0f} days" if c["avg_payment_days"] is not None else "-")
+        m[3].metric("Pays late by", f"{c['avg_days_late']:.0f} days" if c["avg_days_late"] is not None else "-")
+        st.write(f"Value won: {dashboard.money(c['value_won'])}." + (f" Waiting for payment: {len(c['unpaid'])} deal(s), {dashboard.money(sum(u['balance'] for u in c['unpaid']))}." if c["unpaid"] else ""))
+        if c["product"]:
+            st.markdown(f"**Earlier won deals for {c['product']['name']}**")
+            if c["price_memory"]:
+                st.dataframe(pd.DataFrame([{"Date": r["created"], "Qty": r["qty"], "Discount %": r["discount_percent"], "Net unit price (Rs)": round(r["net_unit_price"]),
+                                            "Payment days": r["payment_days"]} for r in c["price_memory"]]), hide_index=True, width="stretch")
+            else:
+                st.write("This customer has not bought this product from you before.")
 
 
 def memory_card(sc) -> None:
@@ -454,7 +522,10 @@ def room_body(deal_id: int, user: dict, mode: str) -> None:
                 health_box(v["approval"]["color"], v["approval"]["reasons"])
             if v["explanation"]:
                 st.markdown("**Explain this deal**")
-                st.write(v["explanation"])
+                st.write(words_in(s, side, v, final, v["explanation"]))
+            if final:
+                fairness_note(s, final)
+                deal_pdfs(s, side, final, v)
 
 
 def page_room(user: dict) -> None:
@@ -506,9 +577,9 @@ def page_approvals(user: dict) -> None:
         v = eng.view_for(s, side)
         waiting = None
         if v["pending"]:
-            waiting = ("A borderline offer in a live negotiation", v["pending"]["explanation"], terms(v["pending"]["offer"]))
+            waiting = ("A borderline offer in a live negotiation", words_in(s, side, v, v["pending"]["offer"], v["pending"]["explanation"]), terms(v["pending"]["offer"]))
         elif s.outcome == "accepted" and s.decisions.get(side, False) is None:
-            waiting = ("An agreed deal that needs your approval", v["explanation"], terms(v["final_offer"]))
+            waiting = ("An agreed deal that needs your approval", words_in(s, side, v, v["final_offer"], v["explanation"]), terms(v["final_offer"]))
         if not waiting:
             continue
         found = True
@@ -1032,6 +1103,7 @@ def main() -> None:
         st.markdown(f"**{user['name']}**")
         st.caption(auth.ROLE_LABEL[user["role"]])
         page = st.radio("Page", auth.ROLE_PAGES[user["role"]])
+        st.radio("Explanations in", list(LANG_NAMES), key="lang", horizontal=True)
         if st.button("Log out"):
             st.session_state.clear()
             st.rerun()
