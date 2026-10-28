@@ -20,6 +20,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import auditlog
 import auth
 import contracts
 import customer_card
@@ -154,6 +155,7 @@ def login_screen() -> None:
         finally:
             con.close()
         if user is None:
+            auditlog.record(DB_PATH, "login_failed", username.strip()[:60])
             st.error("Wrong username or password.")
             return
         st.session_state["user"] = {"username": user.username, "name": user.full_name, "role": user.role}
@@ -985,6 +987,29 @@ def page_vendor_comparison(user: dict) -> None:
         show_multi_result(saved[1], bool(rules_only))
 
 
+# --------------------------------------------------------------------------------- audit log
+
+AUDIT_TEXT = {"blocked_ai_move": "AI move blocked", "fallback_used": "Safe fallback used", "blocked_human_move": "Typed move refused", "permission_denied": "Permission denied",
+              "manager_decision": "Manager decision", "login_failed": "Failed login"}
+
+
+def page_audit_log(user: dict) -> None:
+    st.header("Audit log")
+    st.caption("Everything the system stopped, and every manager decision. The application only adds lines to it; it never changes or deletes one.")
+    counts = auditlog.counts(DB_PATH)
+    cols = st.columns(len(AUDIT_TEXT))
+    for col, (event, label) in zip(cols, AUDIT_TEXT.items()):
+        col.metric(label, counts.get(event, 0))
+    choice = st.selectbox("Show", ["Everything"] + list(AUDIT_TEXT.values()), key="audit_filter")
+    event = next((e for e, label in AUDIT_TEXT.items() if label == choice), None)
+    rows = auditlog.recent(DB_PATH, 200, event)
+    if not rows:
+        st.info("Nothing has been logged yet.")
+        return
+    st.dataframe(pd.DataFrame([{"Time": r["ts"], "What": AUDIT_TEXT.get(r["event"], r["event"]), "Who": r["actor"], "Deal": r["deal_id"], "Detail": r["detail"] or ""} for r in rows]),
+                 hide_index=True, width="stretch")
+
+
 # ---------------------------------------------------------------------------- morning digest
 
 def page_digest(user: dict) -> None:
@@ -1088,7 +1113,7 @@ def page_digest(user: dict) -> None:
 
 # --------------------------------------------------------------------------- main
 
-PAGE_FUNCS = {"Morning digest": page_digest, "My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
+PAGE_FUNCS = {"Audit log": page_audit_log, "Morning digest": page_digest, "My purchases": page_my_purchases, "Seller desk": page_seller_desk, "Negotiation room": page_room,
               "Approvals": page_approvals, "Dashboard": page_dashboard, "Quote reader": page_quote_reader,
               "Vendor comparison": page_vendor_comparison, "Contract check": page_contract_check}
 

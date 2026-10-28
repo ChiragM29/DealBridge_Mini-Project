@@ -108,6 +108,15 @@ CREATE TABLE IF NOT EXISTS reminder_pushes (
     PRIMARY KEY (reminder_id, chat_id)
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+    log_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    event   TEXT NOT NULL,
+    actor   TEXT NOT NULL DEFAULT '',
+    deal_id INTEGER,
+    detail  TEXT
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_deal_kind ON reminders (deal_id, kind);
 CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
 CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);

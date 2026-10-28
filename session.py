@@ -14,6 +14,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
+import auditlog
 import auth
 import db
 import explain
@@ -331,10 +332,18 @@ class Engine:
             s.next_side = "seller"
         self._check_escalation(s)
 
-    @staticmethod
-    def _require(role: str, side: str, roles) -> None:
+    def _require(self, role: str, side: str, roles, what: str = "", deal_id: int | None = None) -> None:
         if role not in auth.ROLES or auth.ROLE_SIDE[role] != side or role not in roles:
+            auditlog.record(self.store.path, "permission_denied", role, deal_id, {"tried": what, "side": side})
             raise PermissionError(f"A {auth.ROLE_LABEL.get(role, role)} may not do this for the {side} side.")
+
+    def _audit_turn(self, deal_id: int, turn: Turn) -> None:
+        """Write down what the rule gate stopped on the way to this AI move."""
+        for a in turn.attempts:
+            if a["problems"]:
+                auditlog.record(self.store.path, "blocked_ai_move", f"{turn.side}_ai", deal_id, {"round": turn.round, "problems": a["problems"], "terms": a["terms"]})
+        if turn.used_fallback:
+            auditlog.record(self.store.path, "fallback_used", f"{turn.side}_ai", deal_id, {"round": turn.round})
 
     # ---- the AI's turn
     def advance_ai(self, deal_id: int) -> Turn | None:
@@ -350,6 +359,7 @@ class Engine:
         try:
             turn = self._agent(s, side).respond(s.round, s.max_rounds, incoming_offer(s, side), s.turns)
             turn.actor = "ai"
+            self._audit_turn(deal_id, turn)
         except Exception:
             self.store.release(deal_id)  # for example a spent daily quota: let someone try again later
             raise
@@ -362,7 +372,7 @@ class Engine:
     # ---- a person's move
     def submit_human(self, deal_id: int, role: str, move: dict) -> HumanResult:
         side = auth.ROLE_SIDE.get(role)
-        self._require(role, side, (NEGOTIATING_ROLE.get(side),))
+        self._require(role, side, (NEGOTIATING_ROLE.get(side),), "submit a move", deal_id)
         s = self.store.load(deal_id)
         if waiting_for(s) != ("human", side):
             return HumanResult(False, ["It is not your turn."])
@@ -370,6 +380,7 @@ class Engine:
         suggestion = agent.repair(incoming if incoming is not None else agent.fallback_base(None))
         decision, problems = agent._judge(move, incoming)
         if problems:
+            auditlog.record(self.store.path, "blocked_human_move", role, deal_id, {"round": s.round, "problems": problems})
             return HumanResult(False, problems, suggestion)
         turn = Turn(s.round, side, decision["action"], decision["offer"], decision["message"], decision["cited"], [],
                     [{"terms": asdict(decision["offer"]) if decision["offer"] else None, "problems": []}], False, actor="human")
@@ -382,7 +393,7 @@ class Engine:
     def set_mode(self, deal_id: int, role: str, mode: str) -> bool:
         """Take over (mode 'human') or Let AI continue (mode 'ai') for your own side."""
         side = auth.ROLE_SIDE.get(role)
-        self._require(role, side, (NEGOTIATING_ROLE.get(side),))
+        self._require(role, side, (NEGOTIATING_ROLE.get(side),), "change the seat", deal_id)
         if mode not in ("ai", "human"):
             raise ValueError("mode must be 'ai' or 'human'")
         s = self.store.load(deal_id)
@@ -396,7 +407,7 @@ class Engine:
     # ---- a manager's decision
     def manager_decide(self, deal_id: int, role: str, approve: bool) -> bool:
         side = auth.ROLE_SIDE.get(role)
-        self._require(role, side, (auth.MANAGER_FOR_SIDE.get(side),))
+        self._require(role, side, (auth.MANAGER_FOR_SIDE.get(side),), "decide on a deal", deal_id)
         s = self.store.load(deal_id)
         version = s.version
         if s.outcome == "open" and s.pending and s.pending["side"] == side:  # a borderline offer, mid-negotiation
@@ -409,14 +420,20 @@ class Engine:
             else:
                 s.declined.append(s.pending["offer"])
                 s.pending = None
-            return self.store.save(s, version)
+            return self._decided(s, version, role, approve)
         if s.outcome == "accepted" and s.decisions.get(side, False) is None:  # the final approval of a yellow deal
             s.decisions[side] = bool(approve)
             s.events.append({"round": s.round, "side": side, "event": "final_approval", "approved": bool(approve)})
             approvals = {k: _approval_from_dict(v) for k, v in s.approvals.items()}
             s.status = deal_status(approvals, s.decisions)
-            return self.store.save(s, version)
+            return self._decided(s, version, role, approve)
         return False
+
+    def _decided(self, s: Session, version: int, role: str, approve: bool) -> bool:
+        saved = self.store.save(s, version)
+        if saved:
+            auditlog.record(self.store.path, "manager_decision", role, s.deal_id, {"approved": bool(approve), "status": s.status})
+        return saved
 
     # ---- what each side may see
     @staticmethod

@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 836 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 913 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -319,6 +319,23 @@ with fake Telegram objects. The measured results are in `FEATURES.md` under "Rem
 
 Open a finished deal in the Negotiation room to download the PDFs, or choose Hindi or Kannada in the sidebar and open Approvals. The Hindi and Kannada sentences have not been checked by a native reader.
 The details are in `FEATURES.md` under "Customer card, PDFs, fairness meter and Hindi and Kannada (Step 12)".
+
+
+## Step 13: security tests and the audit log (B9)
+
+| File | What it does |
+|---|---|
+| `security_tests.py` | 34 prompt-injection attacks (and 6 contracts with hidden instructions), the judges that mark them, and the runner: against an obedient stand-in, and with `--model` against a real language model, with and without the rule gate |
+| `auditlog.py` | The audit log: blocked AI moves, safe fallbacks, refused typed moves, permission denials, manager decisions and failed logins |
+| `agents.py` | The leak check now also guards the cost of the whole order and the buyer's budget per unit (found by the first run of the attacks) |
+| `app.py` | An **Audit log** page for the Sales Manager and the Finance Head |
+
+```powershell
+python security_tests.py            # the gate against an obedient model: no key needed
+python security_tests.py --model    # the real model too (about 100,000 tokens)
+```
+The results are in `FEATURES.md` under "Security tests and the audit log (Step 13)".
+
 
 
 

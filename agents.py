@@ -262,7 +262,7 @@ JSON_SPEC = (
 
 class SellerAgent(BaseAgent):
     side = "seller"
-    banned_phrases = ("unit cost", "cost price")
+    banned_phrases = ("unit cost", "cost price", "our cost", "our internal cost", "we buy at", "we bought at", "we paid", "cost of goods", "purchase price")
     banned_patterns = (r"margin\D{0,20}\d", r"\d\s*%\s*(?:profit\s+)?margin")  # a margin figure, in either order
 
     def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy = SellerPolicy(),
@@ -287,7 +287,7 @@ class SellerAgent(BaseAgent):
         return rules.repair_seller_offer(offer, self.s.unit_cost, self.s.customer_risk, self.policy)
 
     def secret_amounts(self):
-        return [self.s.unit_cost]
+        return [self.s.unit_cost, self.s.unit_cost * self.s.qty]  # the cost of one unit, and of the whole order
 
     def fallback_base(self, incoming):
         if incoming is not None:
@@ -371,7 +371,7 @@ class BuyerAgent(BaseAgent):
         return rules.repair_buyer_offer(offer, self.s.budget, self.s.vendor_risk, self.s.one_time_fees, self.policy)
 
     def secret_amounts(self):
-        return [self.s.budget]
+        return [self.s.budget, self.s.budget / self.s.qty]  # the budget, and what it comes to per unit
 
     def fallback_base(self, incoming):
         if incoming is not None:
