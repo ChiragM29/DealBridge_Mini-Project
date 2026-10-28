@@ -339,3 +339,24 @@ The results are in `FEATURES.md` under "Security tests and the audit log (Step 1
 
 
 
+
+
+## Step 14: the evaluation experiments (E1, E2, E5, E8)
+
+| File | What it does |
+|---|---|
+| `eval_negotiations.py` | 50 negotiations three ways on the same deals: the system (model + rule gate), the same model with no gate, and a fixed-rule negotiator (E1, E5) |
+| `eval_llm_discount.py` | A language model asked to choose the discount, against the win-probability model and a fixed 8% (E2) |
+| `eval_speed.py` | Timing of the rule check and of a whole deal check; counts the hand-checked tests (E8) |
+
+```powershell
+python eval_negotiations.py --mode fixed --n 50                          # seconds, no model
+python eval_negotiations.py --mode gated --provider ollama --n 50       # about an hour, free local model
+python eval_negotiations.py --mode raw --provider ollama --n 50         # about an hour
+python eval_negotiations.py --summary                                    # the table from the saved files
+python eval_llm_discount.py                                              # about 100,000 cloud tokens
+python eval_speed.py
+```
+The results are in `FEATURES.md` under "Evaluation experiments (Step 14)". In short: 0 violations with the gate and 148 without it (32 of 50 deals); the system closed 21 of 30 possible deals, the fixed-rule negotiator 29 of 30.
+
+The step-by-step build is finished. For the demonstration and the viva, see `DEMO_AND_VIVA.md`.

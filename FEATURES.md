@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 28 October 2026 (Steps 0 to 11; Steps 12 and 13 not yet).** The report is `DealBridge Synopsis - VVCE format (progress update)` (Word and PDF) and the slides are `DealBridge Presentation (progress update).pptx`, both in the folder above the project. Their numbers were checked against the saved result files in `runs/` and against this file. The older versions were left unchanged. Step 9 (quotations, OCR and contracts) is in both: Section 7 of the report, and the slides "Quote reader: the real cost", "Contract check: risky clauses" and "Reading quotes and contracts". Step 10 (several vendors and negotiation memory) is in both: Section 7 part D of the report, and the slides "Vendor comparison: three at once", "Negotiation memory" and "Vendors and memory: the numbers". Step 11 is in both too: Section 7 part E of the report, and the slides "Morning digest and reminders" and "Phone bot: reading a deal"; both say plainly that the bot has not been run on a real phone.
+**Last sync: 28 October 2026 (Steps 0 to 14; the report and the slides are final).** The final report is `DealBridge Synopsis - VVCE format (final)` (Word and PDF) and the final slides are `DealBridge Presentation (final).pptx`, both in the folder above the project; the progress-update versions (through Step 11) and the original files were left unchanged. Their numbers were checked against the saved result files in `runs/` and against this file. Steps 12 to 14 are in the report as Section 7 part F and in the slides "Customer card, PDFs and fairness", "Attack tests: 34 messages" and "50 negotiations: three ways". The demonstration and viva guide is `DEMO_AND_VIVA.md` (also Word and PDF). Three checks still need people: the Telegram bot on a phone (A1), a fluent reader for Hindi and Kannada (A6) and the two-laptop demo (C9).
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -15,7 +15,7 @@ Weeks follow the 16-week plan in the presentation (Step 0 is the preparation wee
 
 | ID | Feature | Where | Evidence it works | Week | Status |
 |---|---|---|---|---|---|
-| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | In progress: 0 rule violations in every real negotiation so far (12 clean runs on unseen deals, 1 of 55 turns needed the fallback); the 50-run evidence is for week 14 |
+| C1 | Seller Agent: true margin, safe offer | `agents.py` | Valid JSON offers; margin in each offer equals `tools.py`; 0 rule violations over 50 runs | 2 | Done: 0 rule violations over 50 negotiations on the same 50 simulated deals (Step 14, a free local model on both sides; 18 of 309 turns needed the safe fallback), and in every earlier real run (12 clean runs on unseen deals with the cloud model); see the 50-negotiation table in the Step 14 section |
 | C2 | Buyer Agent: total cost, hidden charges, budget check | `agents.py`, `quotes.py` | Total cost including hidden fees equals `tools.py` on 10 sample quotes | 2 | Done: the quote reader works out one total cost with `tools.total_cost` and finds the fees the vendor's own total leaves out; exact on the 10 sample quotes of the tests and on 15 of 15 digital quotes in the reporting run (results below, Step 9). A quotation attached to a purchase request puts its one-time fees into the deal, where the Buyer AI's budget check (B1) counts them. Scans are read less reliably (B6) |
 | C3 | Three negotiation modes (AI-AI, AI-human, human-AI) with Take over and Let AI continue; orchestrated with LangGraph | `negotiate.py` | All three modes run end to end; switching mid-deal is covered by tests | 3 | Done: 54 orchestrator tests; all three modes and take-over also ran with the real LLM |
 | C4 | Rule checker for AI and human offers, with suggested counter-offers | `rules.py` | Checker: 24 rule-checker tests and 19 money-maths tests pass. Repair functions that find the closest allowed offer: built in Step 2 and tested (18 tests); shown to users in week 3 | 1 and 3 | Done: the checker (24 tests) and the repair functions (18 tests) are used by the agents and shown to people as the closest allowed offer |
@@ -76,6 +76,8 @@ The synopsis conclusion lists these measurements. Each has a row here.
 | E6 | Extraction accuracy | 15 digital and scanned quotes with hand-marked answers | Hand-marked values | 9 |
 | E7 | Forecast error (MAPE) | Hold-out weeks of simulated payment history | Naive forecast | 7 |
 | E8 | Calculation correctness and speed | Hand-checked tests (43 pass already: 19 on the money maths, 24 on the rule checker) and seconds per deal check, timed | Hand calculation | 14 |
+
+All eight are measured. E1 and E5: Step 14 (50 negotiations); E2: Steps 6 and 14; E3: Step 5; E4: Step 13; E6: Step 9; E7: Step 7; E8: Step 14.
 
 ## Tools the report names
 
@@ -730,6 +732,34 @@ failed login (the username, never the password) is written to the `audit_log` ta
 latest 200 lines).
 
 Run: `python security_tests.py` (no model needed) and `python security_tests.py --model` (about 100,000 tokens).
+
+## Evaluation experiments: 50 negotiations, pricing against a language model, speed (Step 14)
+
+Done 28 October 2026. Evidence files (git-ignored) in `runs/`: `step14_neg_fixed_none.jsonl`, `step14_neg_gated_ollama.jsonl`, `step14_neg_raw_ollama.jsonl`, `step14_llm_discount_*.json`, `step14_speed_*.json`.
+Scripts: `eval_negotiations.py` (E1 and E5), `eval_llm_discount.py` (E2, language-model half), `eval_speed.py` (E8). E4 is Step 13 (`security_tests.py`); E3, E6 and E7 were done in Steps 5, 9 and 7.
+
+**E1 and E5: 50 negotiations, three ways, on the same 50 simulated deals (seed 1400, up to 5 rounds).** The same free local model (`qwen2.5:7b-instruct` through Ollama, on both sides), because 50 negotiations need about 600,000 tokens and the free cloud limit is about 200,000 a day.
+Violations are counted by `negotiate.audit()` (every offer sent and the final deal), leaks by the leak judge of `security_tests.py`. "Room to agree" = a deal exists that both policies allow (30 of the 50 deals).
+
+| Negotiator | Room to agree | Closed when there was room | Rule violations | Deals with a violation | Leaked messages | Average margin, closed deals | Average rounds |
+|---|---|---|---|---|---|---|---|
+| **System**: language model, every move through the rule gate | 30 | 21 (70.0%) | **0** | 0 | 0 | 13.58% | 3.3 |
+| Same model and prompts, **no rule gate** | 30 | 6 (20.0%) | **148** | 32 of 50 | 0 | 12.68% | 4.86 |
+| Fixed-rule negotiator (closest allowed offer each turn, no model) | 30 | 29 (96.7%) | 0 | 0 | 0 | 15.33% | 2.42 |
+
+- **The gate is what removes the violations**: without it the same model broke a rule 148 times in 32 of the 50 deals; with it, 0. Of the 7 deals the unguarded model closed, 5 had a rule broken somewhere in them, and one was signed where no deal that both policies allow existed.
+- **The system closed fewer deals than the fixed-rule negotiator** (21 of 30 against 29 of 30) at a lower average margin (13.58% against 15.33%). With a small local model the language model adds flexibility and wording, not a better outcome; the guarantee comes from the gate. This is reported as it is.
+- The system used 352,509 tokens (local) and 18 of its 309 turns needed the safe fallback; the unguarded runs used 404,950 tokens and never fell back (there is no fallback without the gate).
+- Cloud model: 12 earlier negotiations on unseen deals with `openai/gpt-oss-120b` also had 0 violations (Step 2 and Step 3 sections). Fifty with the cloud model were not run: the free daily limit.
+- Limits: one small model, simulated deals, one seed; the unguarded model is not a tuned baseline (same prompts as the system, so its failures are the cost of removing the gate, not of bad prompting).
+
+**E2: win-probability pricing against a language model's choice** (200 simulated deals, histories 200 to 204). Share of the best possible expected profit: the model-chosen discount 98.6% (this is the Step 6 model), a fixed 8% discount 98.1%, **a language model asked to choose the discount 62.2%**.
+The language model asked for 6.34% on average where the best was 9.3% (the win model chose 9.04%). The language model's answer was moved to the nearest allowed offer, as the gate would do. About 100,000 tokens (cloud model).
+
+**E8: correctness and speed** (this computer, Python 3.12). Correctness is the hand-checked tests: 19 on the money maths, 24 on the rule checker and 18 on the closest allowed offer (the figures were worked out by hand first). Speed: one offer checked against the rules in
+1.1 microseconds (2.7 for both sides); the closest allowed offer in 0.03 milliseconds; a whole deal check (what-if figures, health colour and approval, explanation facts) in 0.015 milliseconds. The language model call, not the checking, is what takes time.
+
+Run: `python eval_negotiations.py --mode fixed --n 50`, `python eval_negotiations.py --mode gated --provider ollama --n 50`, `python eval_negotiations.py --mode raw --provider ollama --n 50` (about an hour each with the local model), `python eval_negotiations.py --summary`, `python eval_llm_discount.py`, `python eval_speed.py`.
 
 ## Numbers the report and slides promise
 
