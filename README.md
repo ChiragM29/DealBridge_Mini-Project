@@ -377,4 +377,4 @@ The step-by-step build is finished. For the demonstration and the viva, see `DEM
 | `agents.py`, `security_tests.py` | The gate and the leak judge read a normalised copy of each message (models write non-breaking hyphens and narrow spaces); the Seller AI may not give a customer the wrong risk level as a reason |
 | `app.py` | Vendor comparison starts with a budget of Rs 11.5 lakh, at which all three default vendors can agree after bargaining |
 
-The bot ran on a real phone on 28 October, and on 31 October every experiment was run again with the same results. Details are in `FEATURES.md` under "After the build".
+The bot ran on a real phone on 28 October, and on 31 October every experiment that needs no language model was run again with the same results. Details are in `FEATURES.md` under "After the build".

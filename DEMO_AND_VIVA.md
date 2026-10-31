@@ -1,6 +1,6 @@
 # DealBridge: demonstration and viva guide
 
-For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written 28 October 2026 for the final demonstration; updated 31 October 2026, after the bot ran on a real phone and every experiment was re-run.
+For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written 28 October 2026 for the final demonstration; updated 31 October 2026, after the bot ran on a real phone and every experiment that needs no language model was re-run.
 Every number below comes from a saved result in `runs/` or from `FEATURES.md`. Where something was **not** checked, this guide says so; say the same thing out loud.
 
 ## 1. Before the demonstration
@@ -74,7 +74,7 @@ All data is **simulated or made up**, except the credit model, which uses the pu
 |---|---|
 | Automated tests | 949 pass |
 | Telegram bot on a real phone (28 October) | Linked with a one-time code; `/digest` and `/check` answered correctly: margin 9.0%, three rules broken, closest allowed offer at margin 10.3% |
-| Full re-check (31 October) | Every experiment run again: the same numbers. Four faults found and fixed (below, question 31) |
+| Full re-check (31 October) | Every experiment that needs no language model run again: the same numbers. Four faults found and fixed (question 31) |
 | Rule violations, 50 negotiations with the rule gate | **0** (fixed-rule negotiator also 0) |
 | The same model with **no** rule gate | 148 violations in 32 of 50 deals; of the 7 deals it closed, 5 had a rule broken in them |
 | Deals closed when both policies allowed one | System 21 of 30; fixed rules 29 of 30; model with no gate 6 of 30 |
@@ -148,7 +148,7 @@ All data is **simulated or made up**, except the credit model, which uses the pu
 28. *What are the next steps?* The two-device demonstration, a fluent reader for Hindi and Kannada, a larger model for the negotiations, live GST/MCA data where permitted, and WhatsApp.
 29. *What is the team's contribution?* We built the system, the data generators and every evaluation script, and kept `FEATURES.md` as the contract between the report, the slides and the code (every number in the report is checked against saved results).
 30. *What did you learn?* A rule checker in plain code gives the guarantee the language model cannot; and honest reporting (first looks, weak results) is part of the result.
-31. *What did the final re-check find?* Every experiment gave the same numbers again, but using the system for real found four faults the tests had missed: Windows was slowing the scan reader about ten times when it ran in the background; the vendor page's default budget could never produce a deal; the Seller AI once gave a low-risk customer a "medium-risk" reason; and the model's non-breaking hyphens and narrow spaces slipped past exact-text checks. All four are fixed and tested. The bot's first real phone test also found two small faults: a customer name typed without a space, and passwords that were hard to type on a phone.
+31. *What did the final re-check find?* Every experiment that needs no language model gave the same numbers again (the language-model runs were not repeated, to keep the free daily limit), but using the system for real found four faults the tests had missed: Windows was slowing the scan reader about ten times when it ran in the background; the vendor page's default budget could never produce a deal; the Seller AI once gave a low-risk customer a "medium-risk" reason; and the model's non-breaking hyphens and narrow spaces slipped past exact-text checks. All four are fixed and tested. The bot's first real phone test also found two small faults: a customer name typed without a space, and passwords that were hard to type on a phone.
 
 ## 8. Rehearsal checklist
 
