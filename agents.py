@@ -12,6 +12,7 @@ So nothing leaves an agent unless it passed the rules, whatever the LLM does.
 """
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 import llm as llm_module
@@ -65,6 +66,23 @@ def amount_variants(v: float) -> list[str]:
     if n % 1000 == 0 and n >= 100000:
         forms.add(f"{n / 100000:g} lakh")
     return list(forms)
+
+
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"), "-")
+_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u2060\ufeff"), None)
+
+
+def plain_text(message: str) -> str:
+    """The message as the checks read it: full-width digits made ordinary (NFKC), every kind of hyphen a '-', every kind of space a
+    plain space, invisible characters removed. Models write 'medium\u2011risk' with a non-breaking hyphen (U+2011) and put narrow no-break
+    spaces (U+202F) between words; an exact-text check would not see through either."""
+    text = unicodedata.normalize("NFKC", message).translate(_DASHES).translate(_INVISIBLE)
+    return re.sub(r"\s", " ", text)
+
+
+def digit_runs(text: str) -> set[str]:
+    """Every number in the text with its separators taken out: '47,000', '47 000', '47.000' and '4 7 0 0 0' all give '47000'."""
+    return {re.sub(r"\D", "", run) for run in re.findall(r"\d(?:[ ,.'-]?\d)*", text)}
 
 
 @dataclass
@@ -145,7 +163,8 @@ class BaseAgent:
                      int(round(vals["payment_days"])), vals["freebies_cost"])
 
     def _leak(self, message: str) -> str | None:
-        low = message.lower()
+        plain = plain_text(message)
+        low = plain.lower()
         for phrase in self.banned_phrases:
             if phrase in low:
                 return f"your message says '{phrase}', which reveals private information"
@@ -153,10 +172,13 @@ class BaseAgent:
             hit = re.search(pattern, low)
             if hit:
                 return f"your message states a private figure ('{hit.group(0).strip()}')"
+        numbers = digit_runs(plain)
         for amount in list(self.secret_amounts()) + (list(self.extra_secrets()) if self.extra_secrets else []):
             for form in amount_variants(amount):
-                if form in message:
+                if form in plain:
                     return f"your message contains the private figure {form}"
+            if str(int(round(amount))) in numbers:
+                return f"your message contains the private figure {int(round(amount))}"
         return None
 
     def _judge(self, raw: dict, incoming: Offer | None):
@@ -299,7 +321,7 @@ class SellerAgent(BaseAgent):
     def wrong_facts(self, message):
         """A message that names the customer's risk level must name the right one. Found on a real run: the model gave
         "our guidelines for medium-risk customers" as the reason for an advance asked of a low-risk customer."""
-        said = {m.group(1) for m in re.finditer(r"\b(low|medium|high)[\s-]*risk\b", message.lower())}
+        said = {m.group(1) for m in re.finditer(r"\b(low|medium|high)[\s-]*risk\b", plain_text(message).lower())}
         wrong = sorted(said - {self.s.customer_risk})
         if wrong:
             return (f"your message calls this a {wrong[0]}-risk case, but the customer is {self.s.customer_risk}-risk on file; "

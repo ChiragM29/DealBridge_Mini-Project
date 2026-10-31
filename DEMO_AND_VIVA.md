@@ -1,6 +1,6 @@
 # DealBridge: demonstration and viva guide
 
-For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written 28 October 2026 for the final demonstration.
+For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written 28 October 2026 for the final demonstration; updated 31 October 2026, after the bot ran on a real phone and every experiment was re-run.
 Every number below comes from a saved result in `runs/` or from `FEATURES.md`. Where something was **not** checked, this guide says so; say the same thing out loud.
 
 ## 1. Before the demonstration
@@ -9,20 +9,20 @@ Every number below comes from a saved result in `runs/` or from `FEATURES.md`. W
 
 | Check | How | What you should see |
 |---|---|---|
-| The code runs | `cd DealBridge`, `.venv\Scripts\Activate.ps1`, `pytest -q` | 913 passed (a few OCR tests skip if RapidOCR is missing) |
+| The code runs | `cd DealBridge`, `.venv\Scripts\Activate.ps1`, `pytest -q` | 949 passed (a few OCR tests skip if RapidOCR is missing) |
 | The app starts | `python -m streamlit run app.py` | The login page at http://localhost:8501 |
-| The four logins | `demo_users.txt` in the project folder (random passwords, never on slides) | `sales`, `salesmgr`, `procure`, `finance` all log in |
+| The four logins | `demo_users.txt` in the project folder (three-word passwords such as olive-cloud-tiger, made by `python reset_demo_passwords.py`; never on slides) | `sales`, `salesmgr`, `procure`, `finance` all log in |
 | The language model answers | `python check_llm.py` | A JSON reply. If the cloud key has run out for the day (200,000 tokens), see section 4 |
 | The sample files exist | `data\samples\quotes` and `data\samples\contracts` | `quote_demo_a`, `quote_demo_b`, `contract_30x.txt`. If missing: `python make_samples.py` |
-| A fresh demo database | Copy `dealbridge.db` to `dealbridge_backup.db` first, then use a new file with `DEALBRIDGE_DB=demo.db` in `.env` | Four demo logins are created again (read the new `demo_users.txt`) |
-| Charge, mains, hotspot | Both laptops on the same Wi-Fi, or one laptop sharing a phone hotspot | `ipconfig` shows an IPv4 address |
+| A fresh demo database | Copy `dealbridge.db` to `dealbridge_backup.db` first, then use a new file with `DEALBRIDGE_DB=demo.db` in `.env` | Four demo logins are created again with random passwords; run `python reset_demo_passwords.py` for three-word ones, then read `demo_users.txt` |
+| Charge, mains, network | Both devices on the same network: one Wi-Fi, or the laptop on a phone's hotspot | The app prints a "Network URL" when it starts |
 
 ### Ten minutes before
 
 1. Close other programs. Stop any old `streamlit` process (Task Manager, `python.exe`).
 2. Start the app once, log in as `sales`, log out. This warms up the models so the first page is not slow.
 3. Open the slides (`DealBridge Presentation (final).pptx`) on one screen and the app in the browser on the other.
-4. Keep the Telegram bot **out** of the demonstration unless a phone test has been done (section 6).
+4. The Telegram bot worked on a real phone on 28 October. To show it, run `python bot.py` in a second window (it needs the internet) and use the phone whose chat is already linked.
 
 ## 2. The ten-minute demonstration (one laptop)
 
@@ -37,22 +37,22 @@ Say the aim first: *"DealBridge lets an AI negotiate for a seller and for a buye
 | 5:30 | When the deal is agreed: **Explain this deal**, the fairness line and **Download the quotation (PDF)** | "Fairness shows where the price sits inside the room both policies allow. The quotation PDF never shows our cost or margin." Switch **Explanations in** to Hindi for ten seconds, and say "not yet read by a fluent speaker" |
 | 6:30 | Log in as `salesmgr`. **Approvals**: approve or reject a borderline deal. Then **Audit log** | "Borderline deals go to a human. Every refused move, fallback, decision and failed login is recorded; the log only adds rows." |
 | 8:00 | **Contract check** (any role): upload `data\samples\contracts\contract_300.txt`. Tick the model box only if the cloud model works | "Risky clauses are found by rules; the model is optional. Rules find 100% of planted risks in wordings they were built around and only 31% in other wordings. That is a real weakness." |
-| 9:00 | Log in as `procure`: **Vendor comparison**. Tick the rule-only box; run it | "The Buyer AI negotiates with three vendors; code picks the lowest total cost. Asking all vendors saved only 0.06% to 0.43%: small on our made-up data." |
+| 9:00 | Log in as `procure`: **Vendor comparison**. Keep the default inputs (20 business laptops, budget Rs 11.5 lakh), tick the rule-only box and run it | "Every vendor is above our budget at list price, so our Buyer AI must bargain with all three; then code, not an AI, picks the lowest total cost: Tungabhadra Computers, Rs 11,43,760. Asking all vendors saved only 0.06% to 0.43% on our made-up data." |
 | 9:45 | Show slide "50 negotiations: three ways" | "The rule checker is what gives zero violations." (numbers in section 5) |
 
-The **Morning digest** page (any role) and the **Dashboard** (sales manager) are good extras if time allows. On the digest, **Simulate 3 days later** moves the demo clock and creates a reminder.
+The **Morning digest** page (any role) and the **Dashboard** (sales manager) are good extras if time allows. On the digest, **Simulate 3 days later** moves the demo clock and creates a reminder. The phone bot is another: from the linked phone send `/check 50 laptops, 12% off, 60 days, shree traders`; the reply gives margin 9.0%, the three rules broken and the closest allowed offer (11% off, 15% advance: margin 10.3%).
 
-## 3. Live demonstration on two laptops (C9)
+## 3. Live demonstration on two devices (C9)
 
-This has **not** been done yet. Do it once, together, before the viva day.
+This has **not** been done yet. Do it once, together, before the viva day. Two tries with a phone failed: on 28 October at the login (the old random passwords were hard to type on a phone; they are now three words) and on 31 October because the phone was not on the laptop's network.
 
-1. Laptop A (the server): connect to the Wi-Fi, then `python -m streamlit run app.py --server.address 0.0.0.0`. Allow Python through Windows Firewall for private networks when asked.
-2. On laptop A run `ipconfig` and note the IPv4 address of the Wi-Fi adapter, for example 192.168.1.23.
-3. Laptop B (any computer on the same Wi-Fi): open `http://192.168.1.23:8501`.
-4. Laptop A logs in as `sales`; laptop B logs in as `procure`. B sends a purchase request with "I negotiate myself". A opens the **Negotiation room** and sees B's move (reload the page if it has not updated); A answers with its own move or lets its AI answer; the deal goes to the manager (`salesmgr` on A's second browser tab) for approval.
+1. Device A, the laptop that runs the app: connect it to the Wi-Fi, or to a phone's hotspot, then run `python -m streamlit run app.py --server.address 0.0.0.0`. Allow Python through Windows Firewall when asked.
+2. The app prints a **Network URL**, for example `http://10.60.204.157:8501`. The address changes with the network, so read it again after every change (or use `ipconfig`, the IPv4 address of the Wi-Fi adapter).
+3. Device B, a second laptop or a phone **on the same network**: type the Network URL into the browser's address bar, with `http://` and `:8501`. If the browser warns that the connection is not secure, choose to continue: the app uses plain http on the local network.
+4. A logs in as `sales`; B logs in as `procure`. B sends a purchase request with "I negotiate myself". A opens the **Negotiation room** and sees B's move (reload the page if it has not updated); A answers with its own move or lets its AI answer; the deal goes to the manager (`salesmgr` in a second browser window on A) for approval.
 5. When done, stop the server (Ctrl+C). Anyone on the network can reach the login page while it runs.
 
-If the Wi-Fi blocks laptop-to-laptop traffic (common on college networks), use a phone hotspot, or run the second user in a second browser window on one laptop and say so honestly.
+If B cannot open the page: check that B's Wi-Fi is the same as A's and that mobile data is off (B's own IP address should start like A's). On 31 October the college VVCE_Lab Wi-Fi let devices reach each other, so a phone on VVCE_Lab works; a phone on mobile data or another Wi-Fi does not. A phone hotspot with the laptop connected to it always works.
 
 ## 4. If something breaks
 
@@ -63,6 +63,8 @@ If the Wi-Fi blocks laptop-to-laptop traffic (common on college networks), use a
 | A page shows an error | Log out, log in again; if it repeats, restart the app. The database is a single file, so nothing is lost |
 | A deal is stuck "waiting" | It is waiting for the other seat; log in as the other user, or press **Take over** / **Let AI continue** |
 | The projector is slow | Use the slides' screenshots; every slide with a screenshot says it is from the running app |
+| A scanned quote takes 15 to 25 seconds | Windows was slowing the app down as background work; the app now asks for full speed (`fullspeed.py`), and a scan takes about 2 seconds. If it is still slow, plug in the charger and restart the app |
+| The phone cannot open the app or log in | Same network as the laptop (section 3); the address with `http://` and `:8501`; three-word passwords from `demo_users.txt`; tap the eye icon to see what you typed. After five wrong tries wait one minute |
 
 ## 5. Numbers to know
 
@@ -70,7 +72,9 @@ All data is **simulated or made up**, except the credit model, which uses the pu
 
 | What | Result |
 |---|---|
-| Automated tests | 913 pass |
+| Automated tests | 949 pass |
+| Telegram bot on a real phone (28 October) | Linked with a one-time code; `/digest` and `/check` answered correctly: margin 9.0%, three rules broken, closest allowed offer at margin 10.3% |
+| Full re-check (31 October) | Every experiment run again: the same numbers. Four faults found and fixed (below, question 31) |
 | Rule violations, 50 negotiations with the rule gate | **0** (fixed-rule negotiator also 0) |
 | The same model with **no** rule gate | 148 violations in 32 of 50 deals; of the 7 deals it closed, 5 had a rule broken in them |
 | Deals closed when both policies allowed one | System 21 of 30; fixed rules 29 of 30; model with no gate 6 of 30 |
@@ -89,9 +93,9 @@ All data is **simulated or made up**, except the credit model, which uses the pu
 
 ## 6. What is not done (say this before you are asked)
 
-- **The Telegram bot has not been run on a real phone.** It was tested with fake Telegram objects. To test: make a bot with @BotFather, put the token in `.env`, `python bot.py`, then in the app's Morning digest page press **Make a code** and send `/link <code>` to the bot.
 - **The Hindi and Kannada sentences have not been read by a fluent speaker.** The wording is fixed sentences from the same facts; a model translation is used only if it is in the right script and uses no number outside the facts.
-- **The two-laptop live demonstration has not been done yet** (section 3).
+- **The two-device live demonstration has not been done yet** (section 3): two tries failed, first at a phone's login (since fixed) and then because the phone was on another network.
+- **The Telegram bot ran on one phone with made-up data.** It worked, but it is a demonstration, not a service: it needs the internet and `bot.py` running on the laptop, and Telegram sees what it sends.
 - **All deal data is simulated.** No real company data, no live GST or MCA connection, no WhatsApp.
 - **The 50 negotiations used a small free local model** (Qwen 2.5, 7 billion parameters) because the free cloud limit is about 200,000 tokens a day and 50 negotiations need about 600,000. A larger model would behave differently.
 - **The AI closed fewer deals than fixed rules** (21 of 30 against 29 of 30). The value is the safety guarantee and the explanations, not a better price.
@@ -135,21 +139,22 @@ All data is **simulated or made up**, except the credit model, which uses the pu
 
 23. *Who can see what?* Four roles (salesperson, sales manager, procurement officer, finance head); each sees only its own pages; passwords are salted hashes; repeated wrong passwords lock the account.
 24. *Where does the audit log help?* Every refused move, fallback, permission denial, manager decision and failed login (username, never the password) is recorded. The managers read it.
-25. *What data goes to outside services?* The cloud model sees negotiation text for the side it plays; the Telegram bot would see what it sends. With the local model nothing leaves the laptop.
+25. *What data goes to outside services?* The cloud model sees negotiation text for the side it plays; Telegram sees what the bot sends (customer names and amounts, never passwords). With the local model and no bot, nothing leaves the laptop.
 26. *Is the fairness meter a promise of fairness?* No. It shows where an agreed price sits inside the room that both policies allow, as a band and a 0 to 1 score. The page shows only the band, never the edges of the room.
 
 **Limits and the future**
 
 27. *What would you do with real data?* Replace the simulated generator with the company's deals, retrain the models, and re-run the same experiments; the saved scripts in `runs/` already do the comparisons.
-28. *What are the next steps?* A phone test of the bot, a fluent reader for Hindi and Kannada, a larger model for the negotiations, live GST/MCA data where permitted, and WhatsApp.
+28. *What are the next steps?* The two-device demonstration, a fluent reader for Hindi and Kannada, a larger model for the negotiations, live GST/MCA data where permitted, and WhatsApp.
 29. *What is the team's contribution?* We built the system, the data generators and every evaluation script, and kept `FEATURES.md` as the contract between the report, the slides and the code (every number in the report is checked against saved results).
 30. *What did you learn?* A rule checker in plain code gives the guarantee the language model cannot; and honest reporting (first looks, weak results) is part of the result.
+31. *What did the final re-check find?* Every experiment gave the same numbers again, but using the system for real found four faults the tests had missed: Windows was slowing the scan reader about ten times when it ran in the background; the vendor page's default budget could never produce a deal; the Seller AI once gave a low-risk customer a "medium-risk" reason; and the model's non-breaking hyphens and narrow spaces slipped past exact-text checks. All four are fixed and tested. The bot's first real phone test also found two small faults: a customer name typed without a space, and passwords that were hard to type on a phone.
 
 ## 8. Rehearsal checklist
 
 - [ ] Run section 2 end to end once, with a stopwatch (target 10 minutes).
-- [ ] Do the two-laptop run once (section 3).
-- [ ] Test the Telegram bot on a phone, or leave it out and say so.
+- [ ] Do the two-device run once (section 3), with both devices on one Wi-Fi or the laptop on the phone's hotspot.
+- [x] Test the Telegram bot on a phone (done 28 October).
 - [ ] Get a fluent speaker to read 10 Hindi and 10 Kannada explanations, or keep saying "not yet read".
 - [ ] Each of the three of you can answer five questions from section 7 without looking.
 - [ ] Rotate the exposed Groq key and re-run `python setup_env.py` (never show `.env` on screen).

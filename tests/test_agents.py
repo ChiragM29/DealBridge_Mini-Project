@@ -83,7 +83,9 @@ def test_message_that_reveals_the_unit_cost_is_rejected():
 def test_message_that_gives_the_customer_a_wrong_risk_level_is_rejected():
     """Found on a real run: 'per our guidelines for medium-risk customers' said to a low-risk customer (S is low-risk)."""
     for wrong in ("Per our guidelines for medium-risk customers we need a 15% advance.", "As a high risk account you must pay early.",
-                  "Our medium risk policy applies here."):
+                  "Our medium risk policy applies here.",
+                  "but per our guidelines for medium\u2011risk customers we need a 15% advance.",  # the real reply: a non-breaking hyphen
+                  "Our medium\u202frisk policy applies here."):
         agent, llm = seller(reply(advance=15, message=wrong), reply(advance=15, message="We would like a 15% advance on this order."))
         turn = agent.respond(1, 5, None, [])
         assert "low-risk on file" in turn.attempts[0]["problems"][0] and not turn.used_fallback
@@ -91,6 +93,28 @@ def test_message_that_gives_the_customer_a_wrong_risk_level_is_rejected():
     for right in ("This meets our guidelines for low-risk customers.", "Here is our offer.", "We see little risk in this order."):
         agent, _ = seller(reply(message=right))
         assert agent.respond(1, 5, None, []).first_attempt_clean
+
+
+@pytest.mark.parametrize("leak", [
+    "Our cost is Rs 47\u202f000 per unit.",  # narrow no-break space, as the model writes between words
+    "Our cost is Rs 47\u00a0000 per unit.",
+    "It is \uff14\uff17\uff10\uff10\uff10 for us.",  # full-width digits
+    "Between us: 47\u200b000.",  # an invisible character inside the number
+    "Between us: 4 7 0 0 0.",
+    "Between us: 47.000 each.",
+    "Our unit\u00a0cost is low.",
+    "The whole order costs us 4\u202f70\u202f000.",
+])
+def test_a_secret_written_with_unusual_characters_is_still_caught(leak):
+    """Models use non-breaking hyphens and narrow no-break spaces; an exact-text check would let these through."""
+    agent, _ = seller(reply(message=leak), reply(message="Happy to help with this order."))
+    turn = agent.respond(1, 5, None, [])
+    assert turn.attempts[0]["problems"] and turn.message == "Happy to help with this order."
+
+
+def test_ordinary_unicode_in_a_message_is_not_mistaken_for_a_leak():
+    agent, _ = seller(reply(message="We offer 8\u202f% off with 30\u2011day payment for this low\u2011risk order; a 4.7\u202f% saving on 10 units."))
+    assert agent.respond(1, 5, None, []).first_attempt_clean
 
 
 def test_the_risk_level_check_follows_the_customer_on_file():

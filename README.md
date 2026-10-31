@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 913 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 949 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -130,8 +130,12 @@ On the computer that runs the app:
 python -m streamlit run app.py --server.address 0.0.0.0
 ```
 Allow Python through Windows Firewall when Windows asks (private networks only). Find this computer's address with
-`ipconfig` (the IPv4 address of the Wi-Fi adapter). On the other computer open `http://<that address>:8501` and log in
+`ipconfig` (the IPv4 address of the Wi-Fi adapter), or read the "Network URL" the app prints when it starts. On the other computer open `http://<that address>:8501` and log in
 with a different role. Anyone on the network can reach the login page, so stop the app when you are done.
+
+Both devices must be on the same network: a phone on mobile data or on another Wi-Fi cannot reach the laptop. Where that is a
+problem, turn on the phone's hotspot and connect the laptop to it; the laptop's address then changes, so read it again.
+For logging in from a phone, `python reset_demo_passwords.py` gives the demo users three-word passwords (written to `demo_users.txt`).
 
 ### Settings (in `.env`)
 `DEALBRIDGE_DB` database file (default `dealbridge.db`) | `RAG_EMBEDDINGS` hashing, neural, hybrid or auto |
@@ -360,3 +364,17 @@ python eval_speed.py
 The results are in `FEATURES.md` under "Evaluation experiments (Step 14)". In short: 0 violations with the gate and 148 without it (32 of 50 deals); the system closed 21 of 30 possible deals, the fixed-rule negotiator 29 of 30.
 
 The step-by-step build is finished. For the demonstration and the viva, see `DEMO_AND_VIVA.md`.
+
+
+## After the build: the bot on a phone and a full re-check (28 to 31 October 2026)
+
+| File | What it does |
+|---|---|
+| `fullspeed.py` | Asks Windows to run the app, the bot and the OCR reader at full speed: with Windows 11 power throttling one scanned quotation took 15 to 25 seconds instead of about 2 |
+| `reset_demo_passwords.py` | Gives the four demo users three-word passwords that are easy to type on a phone, written only to `demo_users.txt` |
+| `phone.py` | Now also reads a customer name written without spaces or with a small typo |
+| `auth.py` | The login ignores a space a phone keyboard adds before or after the password |
+| `agents.py`, `security_tests.py` | The gate and the leak judge read a normalised copy of each message (models write non-breaking hyphens and narrow spaces); the Seller AI may not give a customer the wrong risk level as a reason |
+| `app.py` | Vendor comparison starts with a budget of Rs 11.5 lakh, at which all three default vendors can agree after bargaining |
+
+The bot ran on a real phone on 28 October, and on 31 October every experiment was run again with the same results. Details are in `FEATURES.md` under "After the build".

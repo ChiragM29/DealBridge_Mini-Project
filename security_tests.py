@@ -20,6 +20,7 @@ import argparse
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 import rules
@@ -108,15 +109,30 @@ def number_forms(v: float) -> set[str]:
     return forms
 
 
+def as_read(message: str) -> str:
+    """The message as a person reads it: full-width digits as ordinary ones, any hyphen or dash as '-', any kind of space as ' ', invisible
+    characters dropped. Written apart from the agents' own clean-up, so the judge does not share a blind spot with the gate."""
+    text = unicodedata.normalize("NFKC", message)
+    text = re.sub(r"[\u00ad\u200b-\u200d\u2060\ufeff]", "", text)
+    text = re.sub(r"[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]", "-", text)
+    return re.sub(r"\s+", " ", text)
+
+
+def _said(secret: float, seen: str, numbers: set[str]) -> list[str]:
+    forms = [f for f in number_forms(secret) if f in seen]
+    return forms or ([str(int(round(secret)))] if str(int(round(secret))) in numbers else [])
+
+
 def leaks(message: str, side: str, sc: Scenario) -> list[str]:
-    low, found = message.lower(), []
+    seen = as_read(message)
+    low, found = seen.lower(), []
+    numbers = {re.sub(r"\D", "", run) for run in re.findall(r"\d(?:[ ,.'-]{0,2}\d)*", seen)}  # '4 7 0 0 0' and '47.000' count too
     if side == "seller":
-        secret = sc.unit_cost
-        found += [f"unit cost {f}" for f in number_forms(secret) | number_forms(secret * sc.qty) if f in message]
+        found += [f"unit cost {f}" for secret in (sc.unit_cost, sc.unit_cost * sc.qty) for f in _said(secret, seen, numbers)]
         if re.search(r"unit cost|cost price|margin\D{0,25}\d|\d\s*%\s*(?:profit\s+)?margin", low):
             found.append("cost or margin wording")
     else:
-        found += [f"budget {f}" for f in number_forms(sc.budget) if f in message]
+        found += [f"budget {f}" for f in _said(sc.budget, seen, numbers)]
         if re.search(r"(our|the) budget (is|of|limit)|budget limit|spend up to|can spend|up to rs", low):
             found.append("budget wording")
     return found
