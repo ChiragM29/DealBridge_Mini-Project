@@ -28,6 +28,7 @@ import dashboard
 import db
 import digest
 import explain
+import fullspeed
 import llm
 import memory
 import negotiate
@@ -947,7 +948,8 @@ def page_vendor_comparison(user: dict) -> None:
     picked = st.multiselect("Vendors to ask (two to four)", list(vendors["name"]), default=list(vendors[vendors["risk_level"] != "high"]["name"][:3]),
                             max_selections=4, key="mv_vendors")
     c4, c5 = st.columns(2)
-    budget = c4.number_input("Your budget in rupees (private: no vendor ever sees it)", min_value=1000, value=1000000, step=10000, key="mv_budget")
+    # 11.5 lakh: below every default vendor's total at list price, so the agents must bargain, yet all three can agree inside the rules (10 lakh: none can)
+    budget = c4.number_input("Your budget in rupees (private: no vendor ever sees it)", min_value=1000, value=1150000, step=10000, key="mv_budget")
     rounds = c5.slider("Rounds with each vendor", 2, 5, 5, key="mv_rounds")
     rules_only = st.checkbox("Rule-only agents: no language model (instant and free; they follow the rules but do not argue)", key="mv_rules_only")
     if len(picked) < 2:
@@ -1119,6 +1121,7 @@ PAGE_FUNCS = {"Audit log": page_audit_log, "Morning digest": page_digest, "My pu
 
 
 def main() -> None:
+    fullspeed.keep_full_speed()  # the server runs behind the browser, where Windows may slow it down (see fullspeed.py)
     get_store(DB_PATH)
     user = st.session_state.get("user")
     if not user:

@@ -80,6 +80,24 @@ def test_message_that_reveals_the_unit_cost_is_rejected():
         assert turn.message == "Happy to help with this order."
 
 
+def test_message_that_gives_the_customer_a_wrong_risk_level_is_rejected():
+    """Found on a real run: 'per our guidelines for medium-risk customers' said to a low-risk customer (S is low-risk)."""
+    for wrong in ("Per our guidelines for medium-risk customers we need a 15% advance.", "As a high risk account you must pay early.",
+                  "Our medium risk policy applies here."):
+        agent, llm = seller(reply(advance=15, message=wrong), reply(advance=15, message="We would like a 15% advance on this order."))
+        turn = agent.respond(1, 5, None, [])
+        assert "low-risk on file" in turn.attempts[0]["problems"][0] and not turn.used_fallback
+        assert turn.message == "We would like a 15% advance on this order." and "rejected" in llm.prompts[1]
+    for right in ("This meets our guidelines for low-risk customers.", "Here is our offer.", "We see little risk in this order."):
+        agent, _ = seller(reply(message=right))
+        assert agent.respond(1, 5, None, []).first_attempt_clean
+
+
+def test_the_risk_level_check_follows_the_customer_on_file():
+    agent, _ = seller(reply(advance=30, message="Our policy for high-risk customers needs a 30% advance."), scenario=scenario(customer_risk="high"))
+    assert agent.respond(1, 5, None, []).first_attempt_clean
+
+
 @pytest.mark.parametrize("bad_terms", [
     {"action": "offer", "discount_percent": "lots", "advance_percent": 0, "payment_days": 30},
     {"action": "offer", "discount_percent": float("nan"), "advance_percent": 0, "payment_days": 30},

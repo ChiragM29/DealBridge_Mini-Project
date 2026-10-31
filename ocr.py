@@ -23,6 +23,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import fullspeed
+
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 MIN_TEXT_CHARS = 40  # a PDF with less text than this is treated as a scan
 RENDER_DPI = 150  # for the pages of a scanned PDF
@@ -128,6 +130,7 @@ def pdf_images(source, dpi: int = RENDER_DPI) -> list[Image.Image]:
 @lru_cache(maxsize=1)
 def _rapid_engine():
     import logging
+    fullspeed.keep_full_speed()  # throttled by Windows, one scan took 15 to 25 seconds instead of about 2 (see fullspeed.py)
     logging.getLogger("RapidOCR").setLevel(logging.ERROR)
     from rapidocr import RapidOCR
     return RapidOCR()

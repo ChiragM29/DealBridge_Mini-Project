@@ -125,6 +125,10 @@ class BaseAgent:
     def retrieval_query(self, incoming: Offer | None) -> str: raise NotImplementedError
     def build_prompt(self, round_no, max_rounds, incoming, history) -> str: raise NotImplementedError
 
+    def wrong_facts(self, message: str) -> str | None:
+        """A fact the message gets wrong (None if it states none). Overridden where a side has facts to check."""
+        return None
+
     # --- shared logic
     def _terms(self, raw: dict) -> Offer:
         vals = {}
@@ -186,6 +190,9 @@ class BaseAgent:
         leak = self._leak(message)
         if leak:
             problems.append(leak)
+        wrong = self.wrong_facts(message)
+        if wrong:
+            problems.append(wrong)
         return {"action": action, "offer": offer, "message": message, "cited": cited}, problems
 
     def respond(self, round_no: int, max_rounds: int, incoming: Offer | None, history: list[Turn]) -> Turn:
@@ -288,6 +295,16 @@ class SellerAgent(BaseAgent):
 
     def secret_amounts(self):
         return [self.s.unit_cost, self.s.unit_cost * self.s.qty]  # the cost of one unit, and of the whole order
+
+    def wrong_facts(self, message):
+        """A message that names the customer's risk level must name the right one. Found on a real run: the model gave
+        "our guidelines for medium-risk customers" as the reason for an advance asked of a low-risk customer."""
+        said = {m.group(1) for m in re.finditer(r"\b(low|medium|high)[\s-]*risk\b", message.lower())}
+        wrong = sorted(said - {self.s.customer_risk})
+        if wrong:
+            return (f"your message calls this a {wrong[0]}-risk case, but the customer is {self.s.customer_risk}-risk on file; "
+                    "do not give a wrong reason")
+        return None
 
     def fallback_base(self, incoming):
         if incoming is not None:

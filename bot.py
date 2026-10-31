@@ -24,6 +24,7 @@ from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
 import db
 import digest
+import fullspeed
 import phone
 import reminders
 
@@ -107,6 +108,7 @@ def build_application(token: str, db_path: str, digest_time: str = "08:00") -> A
 
 def main() -> None:
     load_dotenv()
+    fullspeed.keep_full_speed()  # the bot runs in a background terminal (see fullspeed.py)
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         raise SystemExit("There is no TELEGRAM_BOT_TOKEN in .env. Make a bot with @BotFather in Telegram, then run: python setup_env.py --telegram")
