@@ -318,7 +318,7 @@ TEMPLATES = {
                    "We have tried to meet you. {terms} is our position; if that doesn't work, we may have to leave it here."],
     "worried": ["This is very close to our limit. Could you meet us at {terms}?",
                 "We're near the edge of what we can do. Please consider {terms}."],
-    "accept": ["Done, we have a deal: {terms}. Thank you!", "Great, we accept {terms}. Looking forward to working together."],
+    "accept": ["Done, we have a deal: {terms}. Thank you!", "Great, we accept {terms}. Glad we could make this work."],
     "walk_away": ["I'm afraid we can't make this work within our limits. Thank you for your time.",
                   "We can't go further on this one. Thanks for the talks, and let's stay in touch."],
 }

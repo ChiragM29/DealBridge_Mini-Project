@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-paper font-sans text-ink; }
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  ::selection { @apply bg-gold-100; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-paper-line bg-white shadow-card; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium; }
+  .label { @apply text-[11px] font-semibold uppercase tracking-[.12em] text-ink-mute; }
+  .input { @apply w-full rounded-xl border border-paper-line bg-white px-3 py-2 text-sm outline-none transition focus:border-pine-400 focus:ring-4 focus:ring-pine-100; }
+  .skeleton { @apply rounded-lg bg-gradient-to-r from-paper-deep via-white to-paper-deep bg-[length:800px_100%] animate-shimmer; }
+  .grain { background-image: radial-gradient(rgba(15,61,51,.06) 1px, transparent 1px); background-size: 22px 22px; }
+}
+
+/* range sliders in the brand colours */
+input[type="range"] { accent-color: #0F3D33; }

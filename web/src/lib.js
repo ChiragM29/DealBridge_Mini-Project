@@ -1,0 +1,57 @@
+// Small helpers shared by every page: calling api.py, and writing money and terms the Indian way.
+
+export async function api(path, { method = "GET", body, form } = {}) {
+  const opts = { method, credentials: "include", headers: {} };
+  if (form) opts.body = form;
+  else if (body !== undefined) {
+    opts.body = JSON.stringify(body);
+    opts.headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const j = await res.json();
+      msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch { /* not JSON */ }
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  const type = res.headers.get("content-type") || "";
+  return type.includes("application/json") ? res.json() : res.blob();
+}
+
+export const rupees = (x) => (x == null ? "–" : "Rs " + Math.round(x).toLocaleString("en-IN"));
+
+export function short(x) {
+  // Rs 5.4 L, Rs 1.25 Cr: how amounts are said in Indian business
+  if (x == null) return "–";
+  if (Math.abs(x) >= 1e7) return `Rs ${(x / 1e7).toFixed(2)} Cr`;
+  if (Math.abs(x) >= 1e5) return `Rs ${(x / 1e5).toFixed(1)} L`;
+  return rupees(x);
+}
+
+export function terms(o) {
+  if (!o) return "";
+  const parts = [`${+o.discount_percent}% off`, `${+o.advance_percent}% advance`, `${o.payment_days} days`];
+  if (o.freebies_cost) parts.push(`extras ${short(o.freebies_cost)}`);
+  return parts.join(" · ");
+}
+
+export const SIDE_NAME = { seller: "Seller", buyer: "Buyer" };
+export const PERSONA = { seller: { name: "Meera", tint: "bg-gold-400 text-pine-900" }, buyer: { name: "Rohan", tint: "bg-pine-700 text-gold-100" } };
+export const LANE = {
+  your_move: { title: "Your move", tone: "gold" },
+  negotiating: { title: "Negotiating", tone: "pine" },
+  approval: { title: "Needs approval", tone: "warn" },
+  won: { title: "Won", tone: "go" },
+  closed: { title: "No deal", tone: "mute" },
+};
+export const ROLE_NAV = {
+  salesperson: ["home", "deals", "contracts"],
+  sales_manager: ["home", "deals", "approvals", "insights", "audit", "contracts"],
+  procurement_officer: ["home", "deals", "quotes", "vendors", "contracts"],
+  finance_head: ["home", "deals", "approvals", "quotes", "vendors", "audit", "contracts"],
+};
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -22,7 +22,7 @@ class Speaker:
     def __init__(self, choice="A", extra=""):
         self.choice, self.extra, self.prompts = choice, extra, []
 
-    def __call__(self, prompt, system):
+    def __call__(self, prompt, system, **settings):  # settings: the temperature and model llm.json_caller passes, when it stands in for llm.ask_json
         self.prompts.append((prompt, system))
         line = re.search(rf"^{self.choice}: (.+)$", prompt, flags=re.M)
         if "YOUR MOVE: accept" in prompt:
@@ -113,6 +113,27 @@ def test_a_negotiator_that_repeats_itself_is_asked_to_say_it_differently():
     t = cliche.respond(1, 5, None, [])
     assert "stock phrase" in t.attempts[0]["problems"][0] and t.message.startswith("Fair enough")
     assert len({angle("seller", r, "neutral") for r in range(1, 7)}) >= 3  # a different way in, round after round
+
+
+def test_restating_the_terms_is_not_repeating_yourself():
+    # seen in a live deal (11 Nov): "keep the 10% advance and 45 days" said again in the next round was refused as a repeat
+    from humanlike import repeated_phrase
+    assert repeated_phrase("Fine, we keep the 10% advance and 45 days to pay.", ["Then keep the 10% advance and 45 days to pay, please."]) is None
+    assert repeated_phrase("It keeps cash flow smooth for both sides here.", ["This keeps cash flow smooth for both sides."]) == "keeps cash flow smooth for both"
+
+
+def test_a_retry_is_told_every_earlier_reason_and_the_fallback_uses_no_stock_phrase():
+    from humanlike import STOCK_PHRASES
+    _, history = opening_history()
+    llm_ = ScriptedLLM({"choice": "A", "message": "We could meet you halfway on this."}, {"choice": "A", "message": "Looking forward to it, but we need more."},
+                       {"choice": "A", "message": "We need a bit more from you before we can agree."})
+    buyer = HumanLikeBuyer(S, StubIndex(), llm=llm_)
+    t = buyer.respond(1, 5, history[0].offer, history)
+    assert len(llm_.prompts) == 3 and "meet you halfway" in llm_.prompts[2] and "looking forward to" in llm_.prompts[2]
+    assert t.message.startswith("We need a bit more") and not t.used_fallback
+    for options in strategy.TEMPLATES.values():
+        for text in options:
+            assert not any(p in text.lower() for p in STOCK_PHRASES), text
 
 
 def test_a_model_failure_sends_the_brains_move_in_plain_words_and_a_spent_quota_still_stops_loudly():

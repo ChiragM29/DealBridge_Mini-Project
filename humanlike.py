@@ -51,18 +51,20 @@ def system_prompt(side: str, style: str = "balanced") -> str:
 
 
 def repeated_phrase(message: str, earlier: list[str], n: int = REPEAT_WORDS) -> str | None:
-    """The first run of n words that the message copies from an earlier message, or None."""
+    """The first run of n words that the message copies from an earlier message, or None. A run that holds a number restates
+    the terms ("keep the 10% advance and 45 days"), which people do all the time, so only runs of plain words count."""
     def words(text):
         return re.findall(r"[a-z0-9%]+", plain_text(text).lower())
 
+    def runs(w):
+        return (tuple(w[i:i + n]) for i in range(len(w) - n + 1) if not any(any(ch.isdigit() for ch in x) for x in w[i:i + n]))
+
     seen = set()
     for old in earlier:
-        w = words(old)
-        seen.update(tuple(w[i:i + n]) for i in range(len(w) - n + 1))
-    w = words(message)
-    for i in range(len(w) - n + 1):
-        if tuple(w[i:i + n]) in seen:
-            return " ".join(w[i:i + n])
+        seen.update(runs(words(old)))
+    for run in runs(words(message)):
+        if run in seen:
+            return " ".join(run)
     return None
 
 
@@ -128,7 +130,7 @@ class HumanLike:
         retrieved_ids = [c.rule_id for c in retrieved]
         opening = not any(t.side == self.side and t.offer is not None for t in history)
         prompt, system = self.speech_prompt(plan, round_no, max_rounds, history, retrieved), system_prompt(self.side, self.style)
-        attempts, feedback = [], ""
+        attempts, feedback, refused = [], "", []
         for _ in range(self.max_retries + 1):
             try:
                 raw = self.llm(prompt + feedback, system)
@@ -161,7 +163,8 @@ class HumanLike:
             if not problems:
                 return Turn(round_no, self.side, decision["action"], decision["offer"], decision["message"], decision["cited"],
                             retrieved_ids, attempts, False, mood=plan.mood, thinking=list(plan.notes))
-            feedback = ("\n\nYour previous reply was rejected for these reasons: " + "; ".join(problems)
+            refused += [p for p in problems if p not in refused]  # every reason so far, so a retry does not fix one and repeat another
+            feedback = ("\n\nYour earlier replies were rejected for these reasons: " + "; ".join(refused)
                         + ". Reply again with a corrected JSON object.")
         text = strategy.template_message(plan, self.side, round_no, opening=opening)
         return Turn(round_no, self.side, plan.action, plan.offer, text, [], retrieved_ids, attempts, True, mood=plan.mood,

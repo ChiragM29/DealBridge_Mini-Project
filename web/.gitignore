@@ -1,0 +1,2 @@
+node_modules/
+# web/dist is kept in git on purpose: the built website then runs with only Python (python serve_web.py), no Node needed.

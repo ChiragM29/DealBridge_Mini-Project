@@ -378,3 +378,24 @@ The step-by-step build is finished. For the demonstration and the viva, see `DEM
 | `app.py` | Vendor comparison starts with a budget of Rs 11.5 lakh, at which all three default vendors can agree after bargaining |
 
 The bot ran on a real phone on 28 October, and on 31 October every experiment that needs no language model was run again with the same results. Details are in `FEATURES.md` under "After the build".
+
+## After the mentor review: human-like negotiation and a new website (10 to 11 November 2026)
+
+| File | What it does |
+|---|---|
+| `strategy.py` | The negotiation strategy, in code: concessions that grow as the rounds run out, answering the other side's moves in kind, trading one term for another, a mood for each message, and one or two extra rounds when both sides are close and still moving |
+| `humanlike.py` | Meera (seller) and Rohan (buyer): the model only picks one of the strategy's packages and writes the message in its own words; the gate still checks the terms, the facts, leaks, repeats and stock phrases, and a failed message is replaced by a plain one |
+| `api.py` | The web API behind the new website, on the same engine, rules and role checks as `app.py` |
+| `web/` | The new website (React, Tailwind CSS, Framer Motion, Recharts). `web/src` is the source, `web/dist` the built site |
+| `serve_web.py` | Starts the new website: `python serve_web.py`, then open http://localhost:8000 |
+| `build_web.py` | Rebuilds `web/dist` after a change in `web/src` (needs Node.js and, once, `npm install` in `web/`) |
+
+Run the new website (the old Streamlit app still works with `streamlit run app.py`):
+
+```powershell
+python serve_web.py
+```
+
+For a phone on the same Wi-Fi, start it with `$env:HOST = "0.0.0.0"; python serve_web.py` and open `http://<laptop IP>:8000` on the phone.
+
+On 50 test deals with the local model (`python eval_negotiations.py --mode human --provider ollama`), the human-like negotiators closed 29 of the 30 deals that could be closed, with no rule broken and no private figure leaked, an average seller margin of 12.79%, 4.68 rounds a deal and an extra round in 17 deals. 262 of the 453 messages (58%) were the plain fallback because the 7B model's wording failed a check, and the run used about 33,000 tokens a deal. On 11 November the repeat check was changed to ignore restated terms ("keep the 10% advance and 45 days") and retries now hear every earlier reason; that fallback rate has not been measured again since.
