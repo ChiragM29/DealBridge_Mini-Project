@@ -29,6 +29,7 @@ import db
 import digest
 import explain
 import fullspeed
+import humanlike
 import llm
 import memory
 import negotiate
@@ -39,6 +40,7 @@ import quotes
 import reminders
 import rules
 import scoring
+import strategy
 import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
@@ -74,12 +76,15 @@ def get_store(db_path: str) -> Store:
 @st.cache_resource
 def get_engine(db_path: str, provider: str, embeddings: str) -> Engine:
     embedder = make_embedder(embeddings)
+    brain = os.getenv("DEALBRIDGE_BRAIN", "human")
+    talk = humanlike.SPEECH_TEMPERATURE if brain == "human" else 0.0  # the human-like negotiators' wording varies; their numbers come from code
     return Engine(get_store(db_path), PolicyIndex("seller", embedder=embedder), PolicyIndex("buyer", embedder=embedder),
-                  seller_llm=llm.json_caller(os.getenv("GROQ_MODEL_SELLER") or None),
-                  buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None),
+                  seller_llm=llm.json_caller(os.getenv("GROQ_MODEL_SELLER") or None, temperature=talk),
+                  buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None, temperature=talk),
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
                   use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1",
-                  memory=memory.NegotiationMemory(memory.load_history("data")))
+                  memory=memory.NegotiationMemory(memory.load_history("data")),
+                  brain=brain)
 
 
 def db_signature(db_path: str) -> tuple:
@@ -409,16 +414,25 @@ def seat_controls(eng: Engine, s, user: dict) -> None:
 def render_turn(t: dict, my_side: str) -> None:
     name = {"seller": "Seller", "buyer": "Buyer"}[t["side"]]
     who = {"ai": "AI", "human": "Person", "manager": "Manager"}[t["actor"]]
+    mood = t.get("mood") or ""
+    if mood and t["actor"] == "ai":  # a human-like negotiator: its name and its mood, as a person's face would show it
+        label = f"{humanlike.PERSONAS[t['side']][0]} ({name} AI) {strategy.MOODS[mood][0]}"
+    else:
+        label = f"{name} ({who})"
     with st.chat_message("assistant" if t["side"] == "seller" else "user"):
-        st.markdown(f"**{name} ({who}), round {t['round']}: {t['action'].replace('_', ' ')}**")
+        st.markdown(f"**{label}, round {t['round']}: {t['action'].replace('_', ' ')}**")
         if t["offer"]:
             st.caption(terms(t["offer"]))
         if t["message"]:
             st.write(t["message"])
+        if t["side"] == my_side and t.get("thinking"):
+            with st.expander("What your AI was thinking (only your side sees this)"):
+                for note in t["thinking"]:
+                    st.write("- " + note)
         if t["side"] == my_side and t.get("cited_rules"):
             st.caption("Rules relied on: " + ", ".join(t["cited_rules"]))
         if t["side"] == my_side and t.get("used_fallback"):
-            st.caption("The safe fallback offer was used for this turn.")
+            st.caption("The AI's own wording failed a check, so its plan was sent in plain words.")
 
 
 def human_move_form(eng: Engine, s, user: dict, side: str) -> None:

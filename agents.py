@@ -97,6 +97,8 @@ class Turn:
     attempts: list[dict] = field(default_factory=list)  # one entry per LLM try: {"terms", "problems"}
     used_fallback: bool = False
     actor: str = "ai"  # ai, human or manager
+    mood: str = ""  # the human-like brain's mood for this turn (strategy.MOODS); empty for the classic agents and for people
+    thinking: list = field(default_factory=list)  # the brain's reasons in plain words, shown only to its own side
 
     @property
     def rejected_attempts(self) -> int:

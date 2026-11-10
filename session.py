@@ -18,8 +18,10 @@ import auditlog
 import auth
 import db
 import explain
+import humanlike
 import scoring
-from agents import BuyerAgent, SellerAgent, Turn
+import strategy
+from agents import Turn
 from orchestrator import Orchestrator, deal_status
 from rag import PolicyIndex
 from rules import SellerPolicy
@@ -57,6 +59,7 @@ class Session:
     status: str = "open"
     created_by: str = ""
     version: int = 0
+    extra_used: int = 0  # rounds added beyond the agreed number because the AI side wanted one more (strategy.EXTRA_ROUNDS at most)
 
 
 @dataclass
@@ -95,7 +98,7 @@ def state_to_json(s: Session) -> str:
         "next_side": s.next_side, "turns": [_turn_to_dict(t) for t in s.turns], "events": s.events,
         "pending": s.pending, "declined": s.declined, "outcome": s.outcome,
         "final_offer": asdict(s.final_offer) if s.final_offer else None, "approvals": s.approvals,
-        "explanations": s.explanations, "decisions": s.decisions, "status": s.status,
+        "explanations": s.explanations, "decisions": s.decisions, "status": s.status, "extra_used": s.extra_used,
     })
 
 
@@ -254,9 +257,13 @@ def waiting_for(s: Session) -> tuple | None:
 
 class Engine:
     def __init__(self, store: Store, seller_index: PolicyIndex, buyer_index: PolicyIndex, seller_llm=None, buyer_llm=None,
-                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None):
-        """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8)."""
-        self.memory = memory
+                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None, brain: str = "classic"):
+        """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8).
+        brain: "human" for the human-like negotiators (strategy.py decides, the model speaks, one or two extra rounds when close),
+        "classic" for the original agents (the model decides, the gate checks)."""
+        if brain not in ("human", "classic"):
+            raise ValueError("brain must be 'human' or 'classic'")
+        self.memory, self.brain = memory, brain
         self.store, self.seller_index, self.buyer_index = store, seller_index, buyer_index
         self.seller_llm, self.buyer_llm, self.explain_llm = seller_llm, buyer_llm, explain_llm
         self.use_llm_explanations, self.claim_seconds = use_llm_explanations, claim_seconds
@@ -281,8 +288,24 @@ class Engine:
         if side == "seller":
             sc, memory = s.scenario, self.memory
             brief = (lambda: memory.seller_briefing(sc.customer_name, sc.product_name, sc.qty)) if memory else None
-            return SellerAgent(sc, self.seller_index, llm=self.seller_llm, briefing=brief)
-        return BuyerAgent(s.scenario, self.buyer_index, llm=self.buyer_llm)
+            return humanlike.make_agent("seller", sc, self.seller_index, llm=self.seller_llm, brain=self.brain, briefing=brief)
+        return humanlike.make_agent("buyer", s.scenario, self.buyer_index, llm=self.buyer_llm, brain=self.brain)
+
+    def _extra_round(self, s: Session) -> dict | None:
+        """After the last agreed round: one more when the AI seats are human-like and every one of them wants it (people may always
+        accept or walk away instead). None when not."""
+        if self.brain != "human" or s.extra_used >= strategy.EXTRA_ROUNDS:
+            return None
+        ai_sides = [side for side in SIDES if s.modes[side] == "ai"]
+        if not ai_sides:
+            return None
+        reasons = {}
+        for side in ai_sides:
+            ok, why = self._agent(s, side).wants_more_rounds(s.turns)
+            if not ok:
+                return None
+            reasons[side] = why
+        return {"round": s.round, "side": "both", "event": "extra_round", "reasons": reasons}
 
     def _explain_for(self, s: Session, side: str, offer: Offer, ap: Approval) -> str:
         if not self.use_llm_explanations:
@@ -325,6 +348,12 @@ class Engine:
             s.next_side = "buyer"
         elif Orchestrator._stalled(s.turns):
             self._finish(s, "stalled")
+        elif s.round >= s.max_rounds and (extra := self._extra_round(s)) is not None:
+            s.events.append(extra)
+            s.max_rounds += 1
+            s.extra_used += 1
+            s.round += 1
+            s.next_side = "seller"
         elif s.round >= s.max_rounds:
             self._finish(s, "max_rounds")
         else:
@@ -447,16 +476,16 @@ class Engine:
         turns = []
         for t in s.turns:
             row = {"round": t.round, "side": t.side, "action": t.action, "actor": t.actor, "message": t.message,
-                   "offer": asdict(t.offer) if t.offer else None}
+                   "offer": asdict(t.offer) if t.offer else None, "mood": t.mood}  # the mood shows in the message, as a person's would
             if t.side == side:  # your own side's internals, never the other side's
                 row.update(cited_rules=t.cited_rules, used_fallback=t.used_fallback,
-                           rejected_attempts=t.rejected_attempts)
+                           rejected_attempts=t.rejected_attempts, thinking=list(t.thinking))
             turns.append(row)
         pending = None
         if s.pending and s.pending["side"] == side:
             pending = s.pending
         return {"public": public, "private": private, "modes": dict(s.modes), "round": s.round, "max_rounds": s.max_rounds,
-                "outcome": s.outcome, "status": s.status, "turns": turns, "events": [e for e in s.events if e["side"] == side],
+                "outcome": s.outcome, "status": s.status, "turns": turns, "events": [e for e in s.events if e["side"] in (side, "both")],
                 "final_offer": asdict(s.final_offer) if s.final_offer else None,
                 "approval": s.approvals.get(side), "explanation": s.explanations.get(side), "decision": s.decisions.get(side),
                 "pending": pending}

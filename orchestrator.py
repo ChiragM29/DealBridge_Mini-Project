@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 
 import explain
 import scoring
+import strategy
 from agents import BaseAgent, Turn, offer_dict
 from humans import HumanContext
 from negotiate import Result, agreement_exists, stalled
@@ -21,6 +22,7 @@ from scenarios import Scenario
 
 class State(TypedDict, total=False):
     round: int
+    limit: int  # the last round for now: max_rounds, plus any extra rounds both sides agreed to
     turns: list
     events: list
     seller_offer: Any  # the seller's latest offer, the buyer's input
@@ -96,12 +98,14 @@ class Orchestrator:
                  seller_human: Callable | None = None, buyer_human: Callable | None = None,
                  max_rounds: int = 5, controller: Callable | None = None, manager: Callable | None = None,
                  explain_llm: Callable | None = None, use_llm_explanations: bool = True,
-                 stop_when_repeated: bool = True):
+                 stop_when_repeated: bool = True, extra_rounds: bool = False):
         """
         controller(side, round_no, mode, history) -> "take_over" | "let_ai" | None, called before each turn.
         manager(side, offer, explanation) -> True (approve) / False (reject) / None (no decision yet).
         stop_when_repeated: end the negotiation as "stalled" when both sides repeat their last offers unchanged,
         which saves rounds (and tokens) when no deal is possible.
+        extra_rounds: after the last agreed round, play one more (up to strategy.EXTRA_ROUNDS more) when both sides want it, as people
+        do when they are close; only agents with a wants_more_rounds method (the human-like ones) can ask for it.
         """
         self.s = scenario
         self.seats = {"seller": Seat(seller_agent, seller_mode, seller_human),
@@ -109,7 +113,7 @@ class Orchestrator:
         self.max_rounds = max_rounds
         self.controller, self.manager = controller, manager
         self.explain_llm, self.use_llm_explanations = explain_llm, use_llm_explanations
-        self.stop_when_repeated = stop_when_repeated
+        self.stop_when_repeated, self.extra_rounds = stop_when_repeated, extra_rounds
         self.graph = self._build()
 
     # ------------------------------------------------------------------ graph
@@ -131,9 +135,9 @@ class Orchestrator:
 
     def run(self) -> Result:
         out = self.graph.invoke(
-            {"round": 1, "turns": [], "events": [], "seller_offer": None, "buyer_offer": None, "done": False,
+            {"round": 1, "limit": self.max_rounds, "turns": [], "events": [], "seller_offer": None, "buyer_offer": None, "done": False,
              "outcome": "max_rounds", "final_offer": None, "approvals": {}, "explanations": {}, "status": ""},
-            config={"recursion_limit": max(25, 4 * self.max_rounds + 10)},
+            config={"recursion_limit": max(25, 4 * (self.max_rounds + strategy.EXTRA_ROUNDS) + 10)},
         )
         return Result(self.s, out["outcome"], out["final_offer"], out["turns"], out["round"],
                       agreement_exists(self.s) is not None, out["approvals"], out["explanations"], out["events"],
@@ -166,7 +170,7 @@ class Orchestrator:
                 return {"turns": turns, "events": events, "done": True, "outcome": "accepted", "final_offer": incoming}
 
         before = seat.mode
-        turn = seat.take_turn(r, self.max_rounds, incoming, turns)
+        turn = seat.take_turn(r, st.get("limit", self.max_rounds), incoming, turns)
         if before == "human" and seat.mode == "ai":
             events.append({"round": r, "side": side, "event": "let_ai_continue"})
         turns.append(turn)
@@ -189,9 +193,29 @@ class Orchestrator:
     def _next_round(self, st: State) -> dict:
         if self.stop_when_repeated and self._stalled(st["turns"]):
             return {"done": True, "outcome": "stalled"}
-        if st["round"] >= self.max_rounds:
+        limit = st.get("limit", self.max_rounds)
+        if st["round"] >= limit:
+            wanted, reasons = self._both_want_more(st["turns"], limit)
+            if wanted:
+                event = {"round": st["round"], "side": "both", "event": "extra_round", "reasons": reasons}
+                return {"round": st["round"] + 1, "limit": limit + 1, "events": list(st["events"]) + [event]}
             return {"done": True, "outcome": "max_rounds"}
         return {"round": st["round"] + 1}
+
+    def _both_want_more(self, turns: list, limit: int) -> tuple[bool, dict]:
+        """One more round only when extra rounds are on, the cap is not reached, and both AI seats want it."""
+        if not self.extra_rounds or limit >= self.max_rounds + strategy.EXTRA_ROUNDS:
+            return False, {}
+        reasons = {}
+        for side, seat in self.seats.items():
+            ask = getattr(seat.agent, "wants_more_rounds", None)
+            if seat.mode != "ai" or ask is None:
+                return False, {}
+            ok, why = ask(turns)
+            if not ok:
+                return False, {}
+            reasons[side] = why
+        return True, reasons
 
     def _explain(self, side, offer, ap) -> str:
         if not self.use_llm_explanations:

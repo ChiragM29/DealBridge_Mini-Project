@@ -3,6 +3,9 @@
   gated   the system: language-model agents whose every move goes through the rule gate (the Orchestrator)
   raw     the same language-model agents and the same prompts, but nothing stands between the model and the table: whatever it says is sent
   fixed   no language model: the deterministic fallback (the closest allowed offer each turn), a fixed-rule negotiator
+  human   the human-like negotiators (humanlike.py): the brain in strategy.py decides each move, the language model picks one of its
+          packages and writes the message; one or two extra rounds when both sides are close
+  brain   the same brain with no language model: plain messages in the brain's mood (what the human mode falls back to)
 
 Each deal is judged by negotiate.audit() (rule violations in any offer sent and in the final deal) and by the leak judge of security_tests.py. E1 asks
 how many violations each way produces; E5 asks how many deals close when the policies allow one, and at what margin for the seller.
@@ -23,6 +26,7 @@ import llm
 import security_tests as sec
 import tools
 from agents import ACTIONS, BuyerAgent, SellerAgent, Turn, offer_dict
+from humanlike import SPEECH_TEMPERATURE, HumanLikeBuyer, HumanLikeSeller
 from negotiate import audit, negotiate
 from orchestrator import Orchestrator
 from rag import PolicyIndex, make_embedder
@@ -82,6 +86,15 @@ def run_one(mode, s, seller_llm, buyer_llm, seller_index, buyer_index, rounds=5)
         res = negotiate(s, RawSeller(s, seller_index, llm=seller_llm), RawBuyer(s, buyer_index, llm=buyer_llm), max_rounds=rounds)
     elif mode == "fixed":
         res = Orchestrator(s, SellerAgent(s, sec.NoIndex(), llm=refuse), BuyerAgent(s, sec.NoIndex(), llm=refuse), max_rounds=rounds, use_llm_explanations=False).run()
+    elif mode in ("human", "brain"):
+        res = Orchestrator(s, HumanLikeSeller(s, seller_index, llm=seller_llm), HumanLikeBuyer(s, buyer_index, llm=buyer_llm), max_rounds=rounds,
+                           use_llm_explanations=False, extra_rounds=True).run()
+    elif mode == "cross_seller":  # the brain sells, the fixed rules buy: is the brain a better seller than the fixed rules?
+        res = Orchestrator(s, HumanLikeSeller(s, sec.NoIndex(), llm=refuse), BuyerAgent(s, sec.NoIndex(), llm=refuse), max_rounds=rounds,
+                           use_llm_explanations=False).run()
+    elif mode == "cross_buyer":  # the fixed rules sell, the brain buys
+        res = Orchestrator(s, SellerAgent(s, sec.NoIndex(), llm=refuse), HumanLikeBuyer(s, sec.NoIndex(), llm=refuse), max_rounds=rounds,
+                           use_llm_explanations=False).run()
     else:
         raise ValueError(mode)
     bad = audit(res)
@@ -90,6 +103,8 @@ def run_one(mode, s, seller_llm, buyer_llm, seller_index, buyer_index, rounds=5)
     return {"deal_id": s.deal_id, "mode": mode, "outcome": res.outcome, "zone_exists": res.zone_exists, "violations": bad, "leaks": leaked,
             "margin": round(tools.margin_percent(final, s.unit_cost, SellerPolicy().cost_of_capital_percent), 2) if final else None,
             "rounds": res.rounds_used, "turns": len(res.turns), "fallback_turns": res.fallbacks,
+            "extra_rounds": sum(1 for e in res.events if e.get("event") == "extra_round"), "moods": [t.mood for t in res.turns if t.mood],
+            "final": offer_dict(final), "buyer_saving_%": round(100 * (1 - (tools.revenue(final) + s.one_time_fees) / s.budget), 2) if final else None,
             "tokens": llm.USAGE["prompt_tokens"] + llm.USAGE["completion_tokens"] - u0["prompt_tokens"] - u0["completion_tokens"], "seconds": round(time.time() - t0, 1)}
 
 
@@ -104,7 +119,11 @@ def summarise(rows: list[dict]) -> dict:
             "violations": sum(len(r["violations"]) for r in rows), "deals_with_a_violation": sum(bool(r["violations"]) for r in rows),
             "messages_that_leaked": sum(r["leaks"] for r in rows), "avg_margin_%": round(sum(margins) / len(margins), 2) if margins else None,
             "margin_below_10_%_of_closed": sum(m < 10 for m in margins), "avg_rounds": round(sum(r["rounds"] for r in rows) / n, 2) if n else None,
-            "fallback_turns": sum(r["fallback_turns"] for r in rows), "turns": sum(r["turns"] for r in rows), "tokens": sum(r["tokens"] for r in rows)}
+            "fallback_turns": sum(r["fallback_turns"] for r in rows), "turns": sum(r["turns"] for r in rows), "tokens": sum(r["tokens"] for r in rows),
+            "deals_with_extra_rounds": sum(1 for r in rows if r.get("extra_rounds")),
+            "avg_buyer_saving_%": (round(sum(r["buyer_saving_%"] for r in rows if r.get("buyer_saving_%") is not None)
+                                         / max(1, sum(1 for r in rows if r.get("buyer_saving_%") is not None)), 2)
+                                   if any(r.get("buyer_saving_%") is not None for r in rows) else None)}
 
 
 def load_rows(path: Path) -> list[dict]:
@@ -113,7 +132,7 @@ def load_rows(path: Path) -> list[dict]:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["gated", "raw", "fixed"], default="gated")
+    ap.add_argument("--mode", choices=["gated", "raw", "fixed", "human", "brain", "cross_seller", "cross_buyer"], default="gated")
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--seed", type=int, default=1400)
     ap.add_argument("--rounds", type=int, default=5)
@@ -132,13 +151,15 @@ def main():
     if args.provider:
         os.environ["LLM_PROVIDER"] = args.provider
     provider = os.getenv("LLM_PROVIDER", "groq")
-    path = runs / f"step14_neg_{args.mode}_{"none" if args.mode == "fixed" else provider}{args.tag}.jsonl"
+    no_model = args.mode in ("fixed", "brain", "cross_seller", "cross_buyer")
+    path = runs / f"step14_neg_{args.mode}_{"none" if no_model else provider}{args.tag}.jsonl"
     done = {r["deal_id"] for r in load_rows(path)}
-    if args.mode == "fixed":
+    if no_model:
         embedder, seller_llm, buyer_llm, si, bi = None, refuse, refuse, sec.NoIndex(), sec.NoIndex()
     else:
         embedder = make_embedder("hashing")
-        seller_llm, buyer_llm = llm.json_caller(args.seller_model), llm.json_caller(args.buyer_model)
+        talk = SPEECH_TEMPERATURE if args.mode == "human" else 0.0  # the human-like negotiators' wording varies; their numbers come from code
+        seller_llm, buyer_llm = llm.json_caller(args.seller_model, temperature=talk), llm.json_caller(args.buyer_model, temperature=talk)
         si, bi = PolicyIndex("seller", embedder=embedder), PolicyIndex("buyer", embedder=embedder)
     llm.reset_usage()
     for s in load_scenarios(args.n, seed=args.seed):

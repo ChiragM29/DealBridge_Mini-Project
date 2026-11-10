@@ -38,6 +38,7 @@ def web(tmp_path, monkeypatch):
     monkeypatch.setenv("DEALBRIDGE_LLM_EXPLANATIONS", "0")
     monkeypatch.setattr(auth, "THROTTLE", LoginThrottle())
     monkeypatch.setattr(llm, "ask_json", FakeModel())
+    monkeypatch.setenv("DEALBRIDGE_BRAIN", "classic")  # these page tests replay scripted moves of the classic agents; test_humanlike.py covers the default brain
     con = db.init_db(db_path)  # the same set-up the app does on first start
     db.load_seed(con, "data")
     auth.seed_demo_users(con, str(tmp_path / "demo_users.txt"))

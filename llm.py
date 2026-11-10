@@ -209,9 +209,10 @@ def ask_json(prompt: str, system: str = "You are a helpful assistant.", temperat
     return parse_json_object(text)
 
 
-def json_caller(model: str | None = None):
-    """An ask_json function pinned to one model, in the (prompt, system) shape the agents expect."""
-    return lambda prompt, system: ask_json(prompt, system, model=model)
+def json_caller(model: str | None = None, temperature: float = 0.0):
+    """An ask_json function pinned to one model, in the (prompt, system) shape the agents expect. The human-like negotiators speak
+    at a higher temperature (humanlike.SPEECH_TEMPERATURE) so their wording varies as a person's does; their numbers come from code."""
+    return lambda prompt, system: ask_json(prompt, system, temperature=temperature, model=model)
 
 
 def text_caller(model: str | None = None, temperature: float = 0.2):
