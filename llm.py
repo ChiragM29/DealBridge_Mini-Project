@@ -8,18 +8,30 @@ Free plans have hard limits (for example 200,000 tokens per day per model on Gro
   - counts tokens in USAGE, so you can see what a run costs;
   - can cache replies on disk (LLM_CACHE=1) so repeating an identical request costs nothing;
   - lets each call choose its own model, because every model has its own daily limit.
+
+For the live demonstration (serve_web.py switches these on):
+  - LLM_REUSE=1 reuses the reply the model already gave to exactly the same request, at any temperature (file LLM_REUSE_FILE),
+    so a rehearsed negotiation plays again without spending tokens or needing the internet;
+  - LLM_FALLBACK=ollama moves a call to the local model when the main provider's daily limit is spent or it cannot be reached,
+    and keeps using the local model for a while before trying the main provider again;
+  - LLM_USAGE_FILE keeps a count of calls and tokens per provider for today, which the website shows.
 """
 import hashlib
 import json
 import os
 import re
 import time
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import BadRequestError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, OpenAI, RateLimitError
 
 load_dotenv()
+
+TRUE = ("1", "true", "yes")
+QUOTA_PAUSE = 30 * 60  # after a spent daily limit, use the fallback for this many seconds before trying the main provider again
+OFFLINE_PAUSE = 60  # the same after the main provider could not be reached
 
 
 class QuotaExhausted(RuntimeError):
@@ -32,6 +44,7 @@ PROVIDERS = {
         "key_env": "GROQ_API_KEY",
         "model_env": "GROQ_MODEL",
         "default_model": "openai/gpt-oss-120b",
+        "daily_tokens": 200_000,  # the free plan's limit for openai/gpt-oss-120b (each model has its own)
     },
     "gemini": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -50,7 +63,9 @@ PROVIDERS = {
     },
 }
 
-USAGE = {"calls": 0, "cache_hits": 0, "prompt_tokens": 0, "completion_tokens": 0}
+USAGE = {"calls": 0, "cache_hits": 0, "reused": 0, "fallback_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
+LAST = {"provider": None, "reason": None}  # which provider answered the last call, and why it was not the main one
+_PAUSED: dict[str, tuple[float, str]] = {}  # provider -> (until, reason) after a spent daily limit or a lost connection
 
 
 def reset_usage() -> None:
@@ -58,8 +73,8 @@ def reset_usage() -> None:
         USAGE[k] = 0
 
 
-def _settings(model: str | None = None):
-    name = os.getenv("LLM_PROVIDER", "groq").lower()
+def _settings(model: str | None = None, provider: str | None = None):
+    name = (provider or os.getenv("LLM_PROVIDER", "groq")).lower()
     if name not in PROVIDERS:
         raise ValueError(f"LLM_PROVIDER must be one of {list(PROVIDERS)}, got '{name}'")
     cfg = PROVIDERS[name]
@@ -79,8 +94,21 @@ def provider_name() -> str:
     return os.getenv("LLM_PROVIDER", "groq").lower()
 
 
-def provider_timeout() -> int:
-    return PROVIDERS.get(provider_name(), {}).get("timeout", 60)
+def provider_timeout(provider: str | None = None) -> int:
+    """Seconds to wait for one reply: the local model's own (it is slow), else 60, or LLM_TIMEOUT for the cloud providers."""
+    cfg = PROVIDERS.get(provider or provider_name(), {})
+    if "timeout" in cfg:
+        return cfg["timeout"]
+    return int(os.getenv("LLM_TIMEOUT") or 60)
+
+
+def fallback_name() -> str | None:
+    name = os.getenv("LLM_FALLBACK", "").strip().lower()
+    return name if name and name != provider_name() else None
+
+
+def reuse_on() -> bool:
+    return os.getenv("LLM_REUSE", "0").lower() in TRUE
 
 
 # ----------------------------------------------------------------------- cache
@@ -89,26 +117,80 @@ def _cache_file() -> Path:
     return Path(os.getenv("LLM_CACHE_FILE", "runs/llm_cache.jsonl"))
 
 
-def _cache_get(key: str) -> str | None:
-    path = _cache_file()
+def _reuse_file() -> Path:
+    return Path(os.getenv("LLM_REUSE_FILE", "runs/reuse_cache.jsonl"))
+
+
+_INDEX: dict[str, tuple[int, dict]] = {}  # a cache file read once into memory, read again only when it changes
+
+
+def _cache_get(key: str, path: Path | None = None) -> str | None:
+    path = path or _cache_file()
     if not path.exists():
         return None
-    found = None
-    for line in path.read_text(encoding="utf8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if row.get("key") == key:
-            found = row["text"]
-    return found
+    stamp = path.stat().st_mtime_ns
+    held = _INDEX.get(str(path))
+    if held is None or held[0] != stamp:
+        rows = {}
+        for line in path.read_text(encoding="utf8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if "key" in row:
+                rows[row["key"]] = row["text"]  # the last reply saved for a request wins
+        held = _INDEX[str(path)] = (stamp, rows)
+    return held[1].get(key)
 
 
-def _cache_put(key: str, text: str) -> None:
-    path = _cache_file()
+def _cache_put(key: str, text: str, path: Path | None = None) -> None:
+    path = path or _cache_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf8") as f:
         f.write(json.dumps({"key": key, "text": text}) + "\n")
+
+
+# ----------------------------------------------------------------------- today's usage
+
+def _count_today(provider: str, tokens: int) -> None:
+    path = os.getenv("LLM_USAGE_FILE")
+    if not path:
+        return
+    p = Path(path)
+    try:
+        data = json.loads(p.read_text(encoding="utf8")) if p.exists() else {}
+    except ValueError:
+        data = {}
+    if data.get("date") != date.today().isoformat():
+        data = {"date": date.today().isoformat()}
+    row = data.setdefault(provider, {"calls": 0, "tokens": 0})
+    row["calls"] += 1
+    row["tokens"] += tokens
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data), encoding="utf8")
+
+
+def usage_today() -> dict:
+    """Calls and tokens per provider made today by this computer's DealBridge (LLM_USAGE_FILE), for example
+    {"date": "2026-11-11", "groq": {"calls": 40, "tokens": 61000}}. Other apps using the same key are not counted."""
+    path = os.getenv("LLM_USAGE_FILE")
+    today = {"date": date.today().isoformat()}
+    if not path or not Path(path).exists():
+        return today
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf8"))
+    except ValueError:
+        return today
+    return data if data.get("date") == today["date"] else today
+
+
+def status() -> dict:
+    """What the website shows about the language model: the providers, reuse, pauses and today's tokens."""
+    now = time.time()
+    main = provider_name()
+    return {"provider": main, "fallback": fallback_name(), "reuse": reuse_on(), "last_provider": LAST["provider"],
+            "paused": {p: reason for p, (until, reason) in _PAUSED.items() if until > now},
+            "daily_tokens": PROVIDERS.get(main, {}).get("daily_tokens"), "today": usage_today(), "usage": dict(USAGE)}
 
 
 # ------------------------------------------------------------------- rate limits
@@ -139,19 +221,58 @@ def _create(client, kwargs):
 
 def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: float = 0.2,
         json_mode: bool = False, model: str | None = None) -> str:
-    """Send one prompt and return the reply text."""
-    base_url, key, model = _settings(model)
+    """Send one prompt and return the reply text.
+
+    With LLM_FALLBACK set, a spent daily limit or a lost connection on the main provider moves the call to the fallback provider
+    (with its own default model), which then answers for a while (QUOTA_PAUSE, OFFLINE_PAUSE) before the main one is tried again."""
+    main, fallback = provider_name(), fallback_name()
+    if fallback is not None and fallback not in PROVIDERS:
+        raise ValueError(f"LLM_FALLBACK must be one of {list(PROVIDERS)}, got '{fallback}'")
+    chain = [(main, model)] + ([(fallback, None)] if fallback else [])
+    if fallback and _PAUSED.get(main, (0, ""))[0] > time.time():
+        chain = chain[1:]  # the main provider failed a moment ago: go straight to the fallback
+    for i, (provider, chosen) in enumerate(chain):
+        last = i == len(chain) - 1
+        try:
+            out = _ask_one(provider, prompt, system, temperature, json_mode, chosen)
+        except QuotaExhausted:
+            if last:
+                raise
+            _PAUSED[provider] = (time.time() + QUOTA_PAUSE, "its daily limit is used up")
+            continue
+        except (APIConnectionError, APITimeoutError):
+            if last:
+                raise
+            _PAUSED[provider] = (time.time() + OFFLINE_PAUSE, "it could not be reached")
+            continue
+        LAST.update(provider=provider, reason=None if provider == main else _PAUSED.get(main, (0, None))[1])
+        if provider != main:
+            USAGE["fallback_calls"] += 1
+        return out
+    raise RuntimeError("no provider to ask")  # not reached: the chain always has the main provider or the fallback
+
+
+def _ask_one(provider: str, prompt: str, system: str, temperature: float, json_mode: bool, model: str | None) -> str:
+    base_url, key, model = _settings(model, provider)
     effort = os.getenv("LLM_REASONING_EFFORT", "low").strip() if model.startswith("openai/gpt-oss") else ""
 
-    cache_key = None
-    if temperature == 0 and os.getenv("LLM_CACHE", "0").lower() in ("1", "true", "yes"):
-        cache_key = hashlib.sha256(json.dumps([provider_name(), model, system, prompt, json_mode, effort]).encode()).hexdigest()
-        hit = _cache_get(cache_key)
+    cache_key, cache_path, counter = None, None, None
+    request = [provider, model, system, prompt, json_mode, effort]
+    if reuse_on():
+        # the demo: the same request gets the words already written for it, whatever the temperature and whichever provider
+        # wrote them, so a negotiation rehearsed on Groq still plays when Groq's daily limit is spent and the local model stands in
+        cache_key = hashlib.sha256(json.dumps(["reuse", system, prompt, json_mode, temperature]).encode()).hexdigest()
+        cache_path, counter = _reuse_file(), "reused"
+    elif temperature == 0 and os.getenv("LLM_CACHE", "0").lower() in TRUE:
+        cache_key, cache_path, counter = hashlib.sha256(json.dumps(request).encode()).hexdigest(), _cache_file(), "cache_hits"
+    if cache_key:
+        hit = _cache_get(cache_key, cache_path)
         if hit is not None:
-            USAGE["cache_hits"] += 1
+            USAGE[counter] += 1
             return hit
 
-    client = OpenAI(base_url=base_url, api_key=key, max_retries=2, timeout=provider_timeout())
+    client = OpenAI(base_url=base_url, api_key=key, max_retries=int(os.getenv("LLM_CLIENT_RETRIES", "2")),
+                    timeout=provider_timeout(provider))
     kwargs = dict(
         model=model,
         temperature=temperature,
@@ -176,12 +297,15 @@ def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: 
             time.sleep(wait + 1)  # a per-minute limit clears soon
 
     USAGE["calls"] += 1
+    tokens = 0
     if getattr(reply, "usage", None):
         USAGE["prompt_tokens"] += reply.usage.prompt_tokens or 0
         USAGE["completion_tokens"] += reply.usage.completion_tokens or 0
+        tokens = (reply.usage.prompt_tokens or 0) + (reply.usage.completion_tokens or 0)
+    _count_today(provider, tokens)
     out = (reply.choices[0].message.content or "").strip()
     if cache_key:
-        _cache_put(cache_key, out)
+        _cache_put(cache_key, out, cache_path)
     return out
 
 

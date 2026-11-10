@@ -49,6 +49,10 @@ def fake_provider(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_CACHE", "0")
     monkeypatch.setenv("LLM_CACHE_FILE", str(tmp_path / "cache.jsonl"))
     monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    for name in ("LLM_REUSE", "LLM_FALLBACK", "LLM_USAGE_FILE", "LLM_TIMEOUT", "LLM_CLIENT_RETRIES"):
+        monkeypatch.delenv(name, raising=False)  # the demo settings are off unless a test switches them on
+    monkeypatch.setenv("LLM_REUSE_FILE", str(tmp_path / "reuse.jsonl"))
+    monkeypatch.setattr(llm, "_PAUSED", {})
     llm.reset_usage()
     sleeps = []
     monkeypatch.setattr(llm.time, "sleep", sleeps.append)
@@ -207,3 +211,69 @@ def test_unknown_provider_is_rejected(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "skynet")
     with pytest.raises(ValueError):
         llm.ask("x")
+
+
+# ------------------------------------------------------------------ demo mode: reuse, fallback, today's tokens
+
+def connection_lost():
+    from openai import APIConnectionError
+    return APIConnectionError(request=httpx.Request("POST", "https://x"))
+
+
+def test_reuse_gives_the_same_words_for_the_same_request_even_when_creative(monkeypatch):
+    monkeypatch.setenv("LLM_REUSE", "1")
+    FakeOpenAI.outcomes = [answer("first"), answer("second")]
+    assert llm.ask("same", temperature=0.7) == "first"
+    assert llm.ask("same", temperature=0.7) == "first"  # a rehearsed situation costs nothing the second time
+    assert len(FakeOpenAI.requests) == 1 and llm.USAGE["reused"] == 1
+    assert llm.ask("other", temperature=0.7) == "second"
+
+
+def test_reused_words_still_play_when_the_local_model_stands_in(monkeypatch):
+    monkeypatch.setenv("LLM_REUSE", "1")
+    FakeOpenAI.outcomes = [answer("written on groq")]
+    llm.ask("rehearsed", temperature=0.7)
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    assert llm.ask("rehearsed", temperature=0.7) == "written on groq" and len(FakeOpenAI.requests) == 1
+
+
+def test_a_spent_daily_limit_moves_the_call_to_the_local_model_and_it_stays_there(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK", "ollama")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    FakeOpenAI.outcomes = [rate_limit("tokens per day (TPD): Limit 200000, Used 199990."), answer("local one"), answer("local two")]
+    assert llm.ask("a") == "local one"
+    assert llm.ask("b") == "local two"  # straight to the local model: no second try on the spent provider
+    assert [r["model"] for r in FakeOpenAI.requests] == ["openai/gpt-oss-120b", "qwen2.5:7b-instruct", "qwen2.5:7b-instruct"]
+    assert llm.USAGE["fallback_calls"] == 2 and "daily limit" in llm.status()["paused"]["groq"]
+
+
+def test_a_lost_connection_moves_the_call_to_the_local_model(monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK", "ollama")
+    FakeOpenAI.outcomes = [connection_lost(), answer("local")]
+    assert llm.ask("a") == "local" and "could not be reached" in llm.status()["paused"]["groq"]
+
+
+def test_without_a_fallback_a_lost_connection_is_reported(monkeypatch):
+    FakeOpenAI.outcomes = [connection_lost()]
+    with pytest.raises(Exception, match="Connection"):
+        llm.ask("a")
+
+
+def test_todays_tokens_are_counted_per_provider(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_USAGE_FILE", str(tmp_path / "usage.json"))
+    FakeOpenAI.outcomes = [answer(), answer()]
+    llm.ask("a")
+    llm.ask("b")
+    today = llm.usage_today()
+    assert today["groq"] == {"calls": 2, "tokens": 30} and llm.status()["daily_tokens"] == 200_000
+
+
+def test_the_wait_for_a_cloud_reply_can_be_shortened(monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT", "25")
+    monkeypatch.setenv("LLM_CLIENT_RETRIES", "0")
+    FakeOpenAI.outcomes = [answer(), answer()]
+    llm.ask("a")
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    llm.ask("b")
+    assert (FakeOpenAI.inits[0]["timeout"], FakeOpenAI.inits[0]["max_retries"]) == (25, 0)
+    assert FakeOpenAI.inits[1]["timeout"] == 300  # the local model is slow and keeps its own wait

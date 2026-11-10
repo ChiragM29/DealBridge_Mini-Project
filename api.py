@@ -94,7 +94,14 @@ def engine(path: str) -> Engine:
                   buyer_llm=llm.json_caller(os.getenv("GROQ_MODEL_BUYER") or None, temperature=talk),
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
                   use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1",
-                  memory=memory.NegotiationMemory(memory.load_history("data")), brain=brain)
+                  memory=memory.NegotiationMemory(memory.load_history("data")), brain=brain,
+                  max_retries=1 if demo_mode() else 2)  # the demo: one rewrite per refused message, then the safe fallback
+
+
+def demo_mode() -> bool:
+    """The live demonstration (serve_web.py switches it on): replies are reused for a situation already negotiated, each message
+    gets one rewrite at most, and the local model takes over when Groq's daily limit is spent or the internet is gone (see llm.py)."""
+    return os.getenv("DEALBRIDGE_DEMO_MODE", "0") == "1"
 
 
 @lru_cache(maxsize=4)
@@ -154,7 +161,9 @@ def start_session(response: Response, u) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "brain": os.getenv("DEALBRIDGE_BRAIN", "human"), "demo": demo_enabled()}
+    """Is the server up, and how is it set: the brain, demo logins, demo mode and the language model's state (no keys)."""
+    return {"ok": True, "brain": os.getenv("DEALBRIDGE_BRAIN", "human"), "demo": demo_enabled(), "demo_mode": demo_mode(),
+            "llm": llm.status()}
 
 
 def demo_enabled() -> bool:

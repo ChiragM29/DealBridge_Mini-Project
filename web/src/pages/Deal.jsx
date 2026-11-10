@@ -13,7 +13,7 @@ import Close from "./deal/Close";
 import Prepare from "./deal/Prepare";
 import Room from "./deal/Room";
 
-const MIN_TYPING_MS = 1200; // even a fast reply shows the typing dots for a moment, as in a real chat
+const MIN_TYPING_MS = 1800; // even a fast (or reused) reply shows the typing dots for a moment, so people can read along
 
 function defaultStep(deal) {
   return deal.phase === "negotiate" ? "negotiate" : deal.phase === "approve" ? "approve" : "close";

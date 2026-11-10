@@ -257,13 +257,15 @@ def waiting_for(s: Session) -> tuple | None:
 
 class Engine:
     def __init__(self, store: Store, seller_index: PolicyIndex, buyer_index: PolicyIndex, seller_llm=None, buyer_llm=None,
-                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None, brain: str = "classic"):
+                 explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None, brain: str = "classic",
+                 max_retries: int = 2):
         """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8).
         brain: "human" for the human-like negotiators (strategy.py decides, the model speaks, one or two extra rounds when close),
-        "classic" for the original agents (the model decides, the gate checks)."""
+        "classic" for the original agents (the model decides, the gate checks).
+        max_retries: how often an AI may rewrite a refused message before the safe fallback is sent (the demo uses 1)."""
         if brain not in ("human", "classic"):
             raise ValueError("brain must be 'human' or 'classic'")
-        self.memory, self.brain = memory, brain
+        self.memory, self.brain, self.max_retries = memory, brain, max_retries
         self.store, self.seller_index, self.buyer_index = store, seller_index, buyer_index
         self.seller_llm, self.buyer_llm, self.explain_llm = seller_llm, buyer_llm, explain_llm
         self.use_llm_explanations, self.claim_seconds = use_llm_explanations, claim_seconds
@@ -288,8 +290,9 @@ class Engine:
         if side == "seller":
             sc, memory = s.scenario, self.memory
             brief = (lambda: memory.seller_briefing(sc.customer_name, sc.product_name, sc.qty)) if memory else None
-            return humanlike.make_agent("seller", sc, self.seller_index, llm=self.seller_llm, brain=self.brain, briefing=brief)
-        return humanlike.make_agent("buyer", s.scenario, self.buyer_index, llm=self.buyer_llm, brain=self.brain)
+            return humanlike.make_agent("seller", sc, self.seller_index, llm=self.seller_llm, brain=self.brain, briefing=brief,
+                                        max_retries=self.max_retries)
+        return humanlike.make_agent("buyer", s.scenario, self.buyer_index, llm=self.buyer_llm, brain=self.brain, max_retries=self.max_retries)
 
     def _extra_round(self, s: Session) -> dict | None:
         """After the last agreed round: one more when the AI seats are human-like and every one of them wants it (people may always

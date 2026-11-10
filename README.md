@@ -398,4 +398,12 @@ python serve_web.py
 
 For a phone on the same Wi-Fi, start it with `$env:HOST = "0.0.0.0"; python serve_web.py` and open `http://<laptop IP>:8000` on the phone.
 
+`serve_web.py` starts in **demo mode**, so the live demonstration does not depend on Groq's free daily limit or the internet; the top bar of the website says so and shows the Groq tokens used today. `python serve_web.py --live` turns it off.
+
+- A situation the AIs have negotiated before gets the words they wrote then (`LLM_REUSE`, saved in `runs/demo_replies.jsonl`; delete the file to start fresh). Rehearse the demo deal once and it plays again at no cost.
+- A refused message is rewritten once at most, not twice, before the safe fallback is sent.
+- When Groq's daily limit is spent or Groq cannot be reached within 25 seconds, the local model (Ollama, if it is running) speaks instead (`LLM_FALLBACK=ollama`), and Groq is tried again after 30 minutes (1 minute after a lost connection).
+
+Measured on 11 November: a new deal in demo mode took 13 model calls and 19,260 Groq tokens (9 messages, 4 rewrites), so about 10 new deals fit in the free 200,000 a day; playing the same deal again took no model call and no token (13 replies reused, 0.2 seconds a turn on the server). With Groq made unreachable, the local model answered the first call in 11.8 seconds (loading the model) and the next in 2.7 seconds.
+
 On 50 test deals with the local model (`python eval_negotiations.py --mode human --provider ollama`), the human-like negotiators closed 29 of the 30 deals that could be closed, with no rule broken and no private figure leaked, an average seller margin of 12.79%, 4.68 rounds a deal and an extra round in 17 deals. 262 of the 453 messages (58%) were the plain fallback because the 7B model's wording failed a check, and the run used about 33,000 tokens a deal. On 11 November the repeat check was changed to ignore restated terms ("keep the 10% advance and 45 days") and retries now hear every earlier reason; that fallback rate has not been measured again since.

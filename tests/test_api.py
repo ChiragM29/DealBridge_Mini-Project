@@ -158,3 +158,15 @@ def test_the_website_route_never_shadows_the_api(client):
     if (api.WEB / "index.html").exists():
         page = client.get("/app/deals/1")  # any page of the app gets the app, never cached, so a rebuild is seen at once
         assert page.status_code == 200 and "<div id=\"root\">" in page.text and page.headers["cache-control"] == "no-cache"
+
+
+def test_demo_mode_is_shown_and_gives_each_message_one_rewrite(client, web, monkeypatch):  # noqa: F811
+    h = client.get("/api/health").json()
+    assert h["demo_mode"] is False and {"provider", "reuse", "paused", "today"} <= set(h["llm"])
+    monkeypatch.setenv("DEALBRIDGE_DEMO_MODE", "1")
+    api.engine.cache_clear()
+    deal_id = new_deal(client, web[0])
+    assert client.get("/api/health").json()["demo_mode"] is True
+    eng = api.engine(api.db_path())
+    assert eng.max_retries == 1 and eng._agent(api.load_deal(deal_id), "seller").max_retries == 1
+    api.engine.cache_clear()

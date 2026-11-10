@@ -1,10 +1,59 @@
 // The frame around every page after login: the sidebar (only the pages this role may open), the top bar, and page transitions.
-import { motion } from "framer-motion";
-import { FileSearch, FileText, Handshake, Languages, LineChart, LogOut, ScrollText, ShieldCheck, Store, Sun } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { FileSearch, FileText, Handshake, Languages, LineChart, LogOut, MonitorPlay, ScrollText, ShieldCheck, Store, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
-import { ROLE_NAV } from "../lib";
+import { api, ROLE_NAV } from "../lib";
 import { Avatar } from "./ui";
+
+// Demo mode (python serve_web.py): what it changes, how much of Groq's free daily limit is used, and whether the local model
+// is standing in. Shown on every page so it is always clear how the AIs are speaking.
+function DemoStatus() {
+  const [h, setH] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const load = () => api("/api/health").then(setH).catch(() => {});
+    load();
+    const t = setInterval(load, 15000);
+    return () => clearInterval(t);
+  }, []);
+  if (!h?.demo_mode) return null;
+  const s = h.llm;
+  const used = s.today?.[s.provider]?.tokens || 0;
+  const limit = s.daily_tokens;
+  const share = limit ? Math.min(1, used / limit) : 0;
+  const paused = s.paused?.[s.provider];
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen(!open)} className={`chip border ${paused ? "border-warn/40 bg-warn/10 text-warn" : "border-gold-300 bg-gold-50 text-gold-600"}`}>
+        <MonitorPlay className="h-3.5 w-3.5" /> Demo mode
+        {limit && <span className="hidden opacity-80 sm:inline">· Groq {Math.round(used / 1000)}k of {Math.round(limit / 1000)}k today</span>}
+        {paused && <span className="hidden sm:inline">· local model speaking</span>}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="card absolute right-0 top-10 z-40 w-80 p-4 text-sm">
+            <div className="font-semibold">Demo mode is on</div>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-ink-soft">
+              <li>When the AIs meet a situation they have negotiated before, they use the words they wrote then ({s.usage.reused} replies reused since the server started).</li>
+              <li>A refused message is rewritten once at most, then the safe fallback message is sent.</li>
+              <li>If Groq's daily limit is used up or Groq cannot be reached, the local model{s.fallback ? ` (${s.fallback})` : ""} speaks instead.</li>
+            </ul>
+            {paused && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-xs text-warn">Groq is paused because {paused}: the local model is speaking, so turns are slower.</p>}
+            {limit && (
+              <div className="mt-3">
+                <div className="flex justify-between text-xs"><span className="text-ink-mute">Groq tokens used today</span><span className="font-semibold tabular-nums">{used.toLocaleString("en-IN")} of {limit.toLocaleString("en-IN")}</span></div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-deep"><div className={`h-full rounded-full ${share < 0.6 ? "bg-go" : share < 0.9 ? "bg-warn" : "bg-stop"}`} style={{ width: `${share * 100}%` }} /></div>
+                <p className="mt-1 text-[11px] text-ink-mute">Counted by DealBridge on this laptop today; other apps using the same key are not included.</p>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 const NAV = {
   home: { to: "/app", label: "Today", icon: Sun, end: true },
@@ -87,6 +136,7 @@ export default function Shell() {
           <div className="flex items-center gap-3 md:hidden"><Logo /></div>
           <div className="hidden text-sm text-ink-mute md:block">{user.side === "seller" ? "Seller side" : "Buyer side"} · {user.label}</div>
           <div className="flex items-center gap-2">
+            <DemoStatus />
             <Languages className="h-4 w-4 text-ink-mute" />
             <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-lg border border-paper-line bg-white px-2 py-1 text-sm" title="Language of the deal explanations">
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
