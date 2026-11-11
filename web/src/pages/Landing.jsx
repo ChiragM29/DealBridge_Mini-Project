@@ -206,7 +206,7 @@ export default function Landing() {
 
       <footer className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-10 text-sm text-ink-mute md:flex-row md:items-center md:justify-between">
         <Logo />
-        <p>Made by Chirag M, Ullasa and Supreeth Kumar · Guide: Dr. Aditya C R · Dept. of CSE (AI &amp; ML), VVCE Mysuru</p>
+        <p>Made by Chirag M, Ullasa and Supreeth Kumar · Guide: Dr. Aditya C R · Dept. of CSE (AI &amp; ML), VVCE Mysuru · <Link to="/survey" className="text-pine-700 underline">Seen a demo? Tell us in one minute</Link></p>
       </footer>
     </div>
   );

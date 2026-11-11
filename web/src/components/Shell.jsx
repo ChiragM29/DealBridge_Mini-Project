@@ -1,6 +1,6 @@
 // The frame around every page after login: the sidebar (only the pages this role may open), the top bar, and page transitions.
 import { AnimatePresence, motion } from "framer-motion";
-import { FileSearch, FileText, Handshake, Languages, LineChart, LogOut, MonitorPlay, ScrollText, ShieldCheck, Store, Sun } from "lucide-react";
+import { ClipboardCheck, FileSearch, FileText, Handshake, Languages, LineChart, LogOut, MonitorPlay, ScrollText, ShieldCheck, Store, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
@@ -64,6 +64,7 @@ const NAV = {
   quotes: { to: "/app/quotes", label: "Quotations", icon: FileSearch },
   vendors: { to: "/app/vendors", label: "Vendors", icon: Store },
   contracts: { to: "/app/contracts", label: "Contract check", icon: FileText },
+  survey: { to: "/app/survey", label: "Classmate survey", icon: ClipboardCheck },
 };
 // The sidebar follows the order of a deal, so the pages are found where they are used.
 const GROUPS = [
@@ -71,7 +72,7 @@ const GROUPS = [
   { title: "1 · Prepare", items: ["quotes", "vendors", "contracts"] },
   { title: "2 · Negotiate", items: ["deals"] },
   { title: "3 · Approve", items: ["approvals"] },
-  { title: "4 · Close and track", items: ["insights", "audit"] },
+  { title: "4 · Close and track", items: ["insights", "audit", "survey"] },
 ];
 const LANGS = [{ id: "en", label: "English" }, { id: "hi", label: "हिन्दी" }, { id: "kn", label: "ಕನ್ನಡ" }];
 

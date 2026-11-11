@@ -10,6 +10,7 @@ import dataclasses
 import math
 import os
 import secrets
+import socket
 import time
 from datetime import date, datetime
 from functools import lru_cache
@@ -40,6 +41,7 @@ import quotes
 import reminders
 import scoring
 import strategy
+import survey
 import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
@@ -644,6 +646,63 @@ def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(
                      "turns": [turn_out(dataclasses.asdict(t) | {"offer": dataclasses.asdict(t.offer) if t.offer else None}, "buyer")
                                for t in (o.result.turns if o.result else [])]})
     return clean({"rows": rows, "explanation": negotiate.explain_choice(mr), "problems": negotiate.audit_multi(mr), "turns": mr.turns})
+
+
+# ------------------------------------------------------------------------------------------------ the classmate survey
+
+def lan_address() -> str | None:
+    """This laptop's address on the Wi-Fi, so classmates' phones can open the survey (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+@app.get("/api/survey/questions")
+def survey_questions() -> dict:
+    """Public: anyone who watched the demo may answer, without logging in. No names are asked."""
+    return {"questions": [{"key": k, "text": t} for k, t in survey.QUESTIONS], "most_human": survey.MOST_HUMAN, "who": survey.WHO}
+
+
+@app.post("/api/survey")
+def survey_answer(answers: dict = Body(...), most_human: str = Body(""), who: str = Body(""), comment: str = Body("")) -> dict:
+    store(db_path())  # the table exists once the database is set up
+    con = db.connect(db_path())
+    try:
+        response_id = survey.save(con, answers, most_human, who, comment)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    return {"ok": True, "id": response_id}
+
+
+@app.get("/api/survey/results")
+def survey_results(user: dict = Depends(current_user)) -> dict:
+    store(db_path())
+    con = db.connect(db_path())
+    try:
+        r = survey.results(con)
+    finally:
+        con.close()
+    ip = lan_address()
+    port = os.getenv("PORT", "8000")
+    r["share"] = {"here": "/survey", "wifi": f"http://{ip}:{port}/survey" if ip else None,
+                  "open_to_wifi": os.getenv("HOST", "127.0.0.1") == "0.0.0.0"}
+    return r
+
+
+@app.get("/api/survey.csv")
+def survey_csv(user: dict = Depends(current_user)):
+    store(db_path())
+    con = db.connect(db_path())
+    try:
+        text = survey.to_csv(con)
+    finally:
+        con.close()
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="dealbridge_survey.csv"'})
 
 
 # ------------------------------------------------------------------------------------------------ the website itself

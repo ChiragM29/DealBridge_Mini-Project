@@ -72,6 +72,7 @@ export default function Close({ deal }) {
           </div>
           {user.side === "seller" && <p className="mt-3 text-xs text-ink-mute">The balance of {short(price - adv)} now shows under "Money still to come in", with reminders before it is due.</p>}
         </Card>
+        <Link to="/survey" target="_blank" className="card block p-5 text-sm transition hover:border-pine-200"><b>Watching a demo?</b> <span className="text-ink-soft">Tell us in one minute how human the negotiation felt.</span></Link>
       </div>
     </div>
   );

@@ -389,6 +389,8 @@ The bot ran on a real phone on 28 October, and on 31 October every experiment th
 | `web/` | The new website (React, Tailwind CSS, Framer Motion, Recharts). `web/src` is the source, `web/dist` the built site |
 | `serve_web.py` | Starts the new website: `python serve_web.py`, then open http://localhost:8000 |
 | `build_web.py` | Rebuilds `web/dist` after a change in `web/src` (needs Node.js and, once, `npm install` in `web/`) |
+| `survey.py` | The one-minute classmate survey: five statements rated 1 to 5, what felt most human, an optional comment; no names are stored. People answer at `/survey` without logging in; the results (counts, averages, share who agree, comments, CSV) are under "Classmate survey" in the app |
+| `clear_test_deals.py` | Removes the deals negotiated while testing (with their messages, reminders and audit rows) and resets the demo clock, keeping the 500 sample deals, users, passwords and Telegram links: run `python clear_test_deals.py` before a demonstration |
 
 Run the new website (the old Streamlit app still works with `streamlit run app.py`):
 

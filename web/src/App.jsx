@@ -14,6 +14,8 @@ import Insights from "./pages/Insights";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Quotes from "./pages/Quotes";
+import Survey from "./pages/Survey";
+import SurveyResults from "./pages/SurveyResults";
 import Vendors from "./pages/Vendors";
 
 function RequireLogin({ children }) {
@@ -29,6 +31,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/how" element={<How />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/survey" element={<Survey />} />
       <Route path="/app" element={<RequireLogin><Shell /></RequireLogin>}>
         <Route index element={<Home />} />
         <Route path="deals" element={<Deals />} />
@@ -39,6 +42,7 @@ export default function App() {
         <Route path="quotes" element={<Quotes />} />
         <Route path="vendors" element={<Vendors />} />
         <Route path="contracts" element={<Contracts />} />
+        <Route path="survey" element={<SurveyResults />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -49,9 +49,9 @@ export const LANE = {
   closed: { title: "No deal", tone: "mute" },
 };
 export const ROLE_NAV = {
-  salesperson: ["home", "deals", "contracts"],
-  sales_manager: ["home", "deals", "approvals", "insights", "audit", "contracts"],
-  procurement_officer: ["home", "deals", "quotes", "vendors", "contracts"],
-  finance_head: ["home", "deals", "approvals", "quotes", "vendors", "audit", "contracts"],
+  salesperson: ["home", "deals", "contracts", "survey"],
+  sales_manager: ["home", "deals", "approvals", "insights", "audit", "contracts", "survey"],
+  procurement_officer: ["home", "deals", "quotes", "vendors", "contracts", "survey"],
+  finance_head: ["home", "deals", "approvals", "quotes", "vendors", "audit", "contracts", "survey"],
 };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

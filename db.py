@@ -117,6 +117,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail  TEXT
 );
 
+-- the classmate survey (survey.py): answers only, no names or contact details
+CREATE TABLE IF NOT EXISTS survey_responses (
+    response_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    who         TEXT NOT NULL DEFAULT '',
+    answers     TEXT NOT NULL,
+    most_human  TEXT NOT NULL DEFAULT '',
+    comment     TEXT NOT NULL DEFAULT ''
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_deal_kind ON reminders (deal_id, kind);
 CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
 CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);
