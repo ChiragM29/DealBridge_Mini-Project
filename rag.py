@@ -185,17 +185,19 @@ class PolicyIndex:
         return self._collection.count()
 
     def search(self, query: str, k: int = 3) -> list[Chunk]:
+        """The k rules nearest to the query. Every rule is scored and equal scores go in rule order, so the same query always gives
+        the same rules in the same order, in every run (the index itself may return equal scores in any order)."""
         try:
-            res = self._query(query, k)
+            res = self._query(query, len(self.chunks))
             if not res["ids"][0]:
                 raise LookupError("empty result")
         except Exception:  # the collection vanished or came back empty: rebuild once and retry
             self._heal()
-            res = self._query(query, k)
+            res = self._query(query, len(self.chunks))
+        found = sorted(zip((m["rule_id"] for m in res["metadatas"][0]), res["distances"][0]), key=lambda p: (round(p[1], 6), p[0]))  # 6 places: the index keeps float32, noise near 1e-7
         return [
-            Chunk(self.by_id[rid].rule_id, self.side, self.by_id[rid].kind, self.by_id[rid].section,
-                  self.by_id[rid].text, dist)
-            for rid, dist in zip((m["rule_id"] for m in res["metadatas"][0]), res["distances"][0])
+            Chunk(self.by_id[rid].rule_id, self.side, self.by_id[rid].kind, self.by_id[rid].section, self.by_id[rid].text, dist)
+            for rid, dist in found[:k]
         ]
 
     def get(self, rule_id: str) -> Chunk:

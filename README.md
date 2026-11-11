@@ -406,6 +406,15 @@ For a phone on the same Wi-Fi, start it with `$env:HOST = "0.0.0.0"; python serv
 - A refused message is rewritten once at most, not twice, before the safe fallback is sent.
 - When Groq's daily limit is spent or Groq cannot be reached within 25 seconds, the local model (Ollama, if it is running) speaks instead (`LLM_FALLBACK=ollama`), and Groq is tried again after 30 minutes (1 minute after a lost connection).
 
+Two demonstration deals are recorded on this laptop (`runs/demo_replies.jsonl`) and replay at no cost, also after a restart. Send them as Priya with "Rohan, my AI" negotiating:
+
+| Purchase request | What happens |
+|---|---|
+| Karnataka Agencies, 10 Business laptops, budget 5,40,000 | 9 messages, agreed at 10% off, approved automatically |
+| Deccan Tech, 20 Office printers, budget 3,17,000 | both AIs ask for two extra rounds, then agree at 12% off, approved automatically |
+
+Any other request is negotiated live (and then recorded). Before the review, run `python clear_test_deals.py` so the Deals board is empty; the recorded replies stay.
+
 Measured on 11 November: a new deal in demo mode took 13 model calls and 19,260 Groq tokens (9 messages, 4 rewrites), so about 10 new deals fit in the free 200,000 a day; playing the same deal again took no model call and no token (13 replies reused, 0.2 seconds a turn on the server). With Groq made unreachable, the local model answered the first call in 11.8 seconds (loading the model) and the next in 2.7 seconds.
 
 On 50 test deals with the local model (`python eval_negotiations.py --mode human --provider ollama`), the human-like negotiators closed 29 of the 30 deals that could be closed, with no rule broken and no private figure leaked, an average seller margin of 12.79%, 4.68 rounds a deal and an extra round in 17 deals. 262 of the 453 messages (58%) were the plain fallback because the 7B model's wording failed a check, and the run used about 33,000 tokens a deal. On 11 November the repeat check was changed to ignore restated terms ("keep the 10% advance and 45 days") and retries now hear every earlier reason; that fallback rate has not been measured again since.

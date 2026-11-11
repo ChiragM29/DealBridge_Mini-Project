@@ -80,6 +80,15 @@ def test_a_search_is_limited_to_one_partner_and_prefers_the_same_product():
     assert [r.nid for r in m.recall("customer", 2, "anything", k=5)] == [4]
 
 
+def test_equal_scores_always_come_back_in_the_same_order_newest_first():
+    # the same note on three days scores the same for any query: the index may return them in any order, the recall may not
+    # (found on 11 Nov: the Seller AI's briefing changed between restarts, so the demo's saved replies stopped matching)
+    records = [record(nid, day=day) for nid, day in ((5, "2025-03-01"), (2, "2026-02-01"), (9, "2024-07-01"))]
+    for _ in range(3):
+        m = NegotiationMemory(records, HashingEmbedder())
+        assert [r.nid for r in m.recall("customer", 1, "Business laptop 10", k=2)] == [2, 5]
+
+
 def test_kinds_do_not_mix_even_when_the_ids_match():
     m = NegotiationMemory([record(1, kind="customer", partner=3, name="C"), record(2, kind="vendor", partner=3, name="V")], HashingEmbedder())
     assert [r.nid for r in m.recall("customer", 3)] == [1] and [r.nid for r in m.recall("vendor", 3)] == [2]

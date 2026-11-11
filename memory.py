@@ -199,13 +199,17 @@ class NegotiationMemory:
             return []
         where = {"$and": [{"partner_kind": kind}, {"partner_id": partner_id}]}
         try:
-            res = self._collection.query(query_embeddings=self.embedder.embed([query or kind]), n_results=min(k, len(known)), where=where)
-            ids = [int(i) for i in res["ids"][0]]
+            res = self._collection.query(query_embeddings=self.embedder.embed([query or kind]), n_results=len(known), where=where)
         except Exception:  # the in-memory collection went missing: rebuild once and retry
             self._collection = self._build()
-            res = self._collection.query(query_embeddings=self.embedder.embed([query or kind]), n_results=min(k, len(known)), where=where)
-            ids = [int(i) for i in res["ids"][0]]
-        return [self.by_id[i] for i in ids]
+            res = self._collection.query(query_embeddings=self.embedder.embed([query or kind]), n_results=len(known), where=where)
+        # Every earlier negotiation with this partner is scored. A short query often shares its few words with several notes, and
+        # the index returns equal scores in any order, so equal scores go newest first, then by id: the same query gives the same
+        # notes on every run and after every restart (the Seller AI's briefing, and the demo's reuse of replies, depend on it).
+        pairs = sorted(zip((int(i) for i in res["ids"][0]), res["distances"][0]), key=lambda p: p[0])
+        pairs.sort(key=lambda p: self.by_id[p[0]].day, reverse=True)
+        pairs.sort(key=lambda p: round(p[1], 6))  # 6 places: the index keeps float32, noise near 1e-7
+        return [self.by_id[i] for i, _ in pairs[:k]]
 
     def profile(self, kind: str, partner_id: int, before: str | None = None) -> dict | None:
         """What the earlier negotiations add up to. before: use only negotiations dated before this ISO date (for honest testing)."""

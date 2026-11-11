@@ -82,3 +82,12 @@ def test_count_also_repairs_an_index_that_lost_its_rules():
     index = PolicyIndex("buyer", embedder=HashingEmbedder())
     index._client.delete_collection(index._collection.name)
     assert index.count() == len(index.chunks) and index.rebuilds == 1
+
+
+def test_the_same_query_gives_the_same_rules_in_the_same_order_in_every_index():
+    # equal scores (a query sharing no word with several rules) must not come back in a different order after a restart
+    runs = [PolicyIndex("seller", embedder=HashingEmbedder()).search("zzz unrelated words", k=5) for _ in range(3)]
+    assert len({tuple(c.rule_id for c in r) for r in runs}) == 1
+    for a, b in zip(runs[0], runs[0][1:]):
+        if round(a.distance, 6) == round(b.distance, 6):
+            assert a.rule_id < b.rule_id  # equally far: then in rule order
