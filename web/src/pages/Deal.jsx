@@ -33,7 +33,8 @@ export default function Deal() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const load = () => api(`/api/deals/${id}?lang=${lang}`).then((d) => alive.current && setDeal(d)).catch((e) => setError(e.message));
-  useEffect(() => { setDeal(null); setStep(null); load(); }, [id, lang]);
+  useEffect(() => { setDeal(null); setStep(null); }, [id]); // another deal: start from its own step
+  useEffect(() => { load(); }, [id, lang]); // another language: same step, explanation fetched again in that language
 
   // The live play: one AI turn at a time, until it is a person's move or the deal is settled.
   useEffect(() => {
