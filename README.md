@@ -383,7 +383,7 @@ The bot ran on a real phone on 28 October, and on 31 October every experiment th
 
 | File | What it does |
 |---|---|
-| `strategy.py` | The negotiation strategy, in code: concessions that grow as the rounds run out, answering the other side's moves in kind, trading one term for another, a mood for each message, and one or two extra rounds when both sides are close and still moving |
+| `strategy.py` | The negotiation strategy, in code: concessions that depend on the rounds left (with the default style, more early and less later), answering the other side's moves in kind, trading one term for another, a mood for each message, and one or two extra rounds when both sides are close and still moving |
 | `humanlike.py` | Meera (seller) and Rohan (buyer): the model only picks one of the strategy's packages and writes the message in its own words; the gate still checks the terms, the facts, leaks, repeats and stock phrases, and a failed message is replaced by a plain one |
 | `api.py` | The web API behind the new website, on the same engine, rules and role checks as `app.py` |
 | `web/` | The new website (React, Tailwind CSS, Framer Motion, Recharts). `web/src` is the source, `web/dist` the built site |

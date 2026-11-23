@@ -7,7 +7,7 @@ Status values: **Not started**, **In progress**, **Done**.
 **Report sync rule.** If a feature, tool or number changes, change this file, the synopsis and the slides on the
 same day. Before each two-week guide review, read the synopsis sentence by sentence and find each claim in a row below.
 
-**Last sync: 31 October 2026 (Steps 0 to 16, the bot on a real phone and the full re-check).** The final documents are in the folder `DealBridge FINAL DOCUMENTS` above the project: `DealBridge Report (final)` (Word and PDF), `DealBridge Presentation (final).pptx` and `DealBridge Demo and Viva Guide` (Word and PDF); on 31 October they were updated in place, without new copies. Their numbers were checked against the saved result files in `runs/` and against this file. Steps 12 to 14 are in the report as Section 7 part F and in the slides "Customer card, PDFs and fairness", "Attack tests: 34 messages" and "50 negotiations: three ways"; the phone test and the re-check are in the report as Section 7 part G. The guide's source is `DEMO_AND_VIVA.md`. Two checks still need people: a fluent reader for Hindi and Kannada (A6) and the two-device demo (C9).
+**Last sync: 23 November 2026 (the report: Section 7 part H, the redesign after the mentor review, and a wording check).** The final documents are in the folder `DealBridge FINAL DOCUMENTS` above the project: `DealBridge Report (final)` (Word and PDF), `DealBridge Presentation (final).pptx`, `DealBridge Demo and Viva Guide` (Word and PDF), `DealBridge Review-2 Presentation.pptx` and `DealBridge Website and Bot Tour.mp4`. On 23 November only the report was updated in place (26 pages: part H with Table 13, three new rows in Table 2, 1,003 tests, two new references); the final presentation and the demo guide still describe the Streamlit app and the numbers of 31 October. The report's numbers were checked against the saved result files in `runs/` and against this file. Steps 12 to 14 are in the report as Section 7 part F, the phone test and the re-check as part G, and the redesign as part H. The guide's source is `DEMO_AND_VIVA.md`. Three checks still need people: a fluent reader for Hindi and Kannada (A6), the two-device demo (C9) and answers to the classmate survey.
 
 Weeks follow the 16-week plan in the presentation (Step 0 is the preparation week before week 1).
 
@@ -780,10 +780,40 @@ Evidence: `runs/step15_bot_on_phone_20261028.json` and `runs/step15_recheck_2026
 
 949 automated tests pass after these fixes.
 
+## After the mentor review: human-like negotiation and a new website (8 to 23 November 2026)
+
+On 8 November 2026 the mentor liked the idea but not the result: the website looked plain, its features came in a confusing order, and the negotiation felt like an AI. The mentor asked for emotions, bargaining like people, one or two more rounds when a deal is close, and free wording. Built on 10 and 11 November (commits e476871, 0ab4297, fb171fd, c6b591f, e952ba0; a language-switch fix e103b13 on 22 November). In the report as Section 7 part H and Table 13.
+
+| What | Where | Evidence |
+|---|---|---|
+| Human-like strategy: how much to give depends on the rounds left (Faratin, Sierra and Jennings 1998; the default "balanced" style gives more early and less later and keeps 5% of the room until the last round), less when the other side gave little, trade-offs over discount, advance, payment days and free extras (2002), at most one step per term per round, seven moods, up to two extra rounds when both sides are close and still moving | `strategy.py` | `tests/test_strategy.py` |
+| Meera (seller) and Rohan (buyer): the model picks one of three packages worth about the same and writes the message; the gate checks that its numbers match the package, leaks and tells such as "within our budget", the risk level, 6-word self-repeats and stock phrases; a failed message becomes a plain one in the strategy's mood | `humanlike.py` | `tests/test_humanlike.py` |
+| New website: React 18, Vite, Tailwind CSS, Framer Motion and Recharts on a FastAPI API; menu in deal order (1 Prepare, 2 Negotiate, 3 Approve, 4 Close and track) and a four-step deal page; the Streamlit app stays as a backup | `api.py`, `web/`, `serve_web.py`, `build_web.py` | `tests/test_api.py`; every page checked in a real browser for the four roles (11 November) |
+| Demo mode: earlier replies reused for an identical prompt, one rewrite instead of two, the local model when Groq's limit is spent or Groq cannot be reached within 25 seconds, today's Groq tokens in the top bar | `llm.py`, `serve_web.py` | `tests/test_llm_limits.py`; measured on 11 November (below) |
+| Same prompt on every run: equal search scores are broken in a fixed order (ChromaDB returned ties in a different order per process) | `rag.py`, `memory.py` | `eval_rag.py` and `eval_memory.py` give exactly the 27 October numbers |
+| Classmate survey: five statements rated 1 to 5, what felt most human, an optional comment, no names; results and a CSV in the app | `survey.py` | `tests/test_survey.py`; 0 answers on 22 November |
+| Clearing test deals before a demonstration | `clear_test_deals.py` | `tests/test_clear_test_deals.py` |
+
+**The human-like negotiators on the 50 deals of Step 14** (seed 1400; `python eval_negotiations.py --mode human --provider ollama`, `--mode brain`, `--mode cross_seller`, `--mode cross_buyer`, then `--summary`; evidence `runs/step14_neg_human_ollama.jsonl`, `step14_neg_brain_none.jsonl`, `step14_neg_cross_seller_none.jsonl`, `step14_neg_cross_buyer_none.jsonl`, `step14_neg_fixed_none_terms.jsonl`):
+
+| Negotiators | Closed (30 could close) | Rule violations | Leaked messages | Average margin, closed deals | Rounds a deal | Deals with an extra round | Buyer's saving |
+|---|---|---|---|---|---|---|---|
+| Human-like on both sides, words by the local model (`qwen2.5:7b-instruct`) | 29 (96.7%) | 0 | 0 | 12.79% | 4.68 | 17 | 2.43% |
+| Human-like strategy alone, plain messages | 29 (96.7%) | 0 | 0 | 12.79% | 4.68 | 17 | 2.43% |
+| Human-like seller, fixed-rule buyer | 30 (100%) | 0 | 0 | 15.46% | 3.82 | (not allowed) | 0.38% |
+| Fixed-rule seller, human-like buyer | 26 (86.7%) | 0 | 0 | 10.54% | 3.44 | (not allowed) | 5.65% |
+| Fixed rules on both sides | 29 (96.7%) | 0 | 0 | 15.33% | 2.42 | (not allowed) | 0.52% |
+
+- The numbers come from code, so the model changes the words and not the outcome. With the local model 262 of the 453 messages (58%) were the plain fallback, and the run used 1,655,121 tokens (about 33,100 a deal). Moods over the 453 messages: 55% neutral, 14% pleased, 12% hopeful, 6% worried, 6% relieved, 6% impatient, 1% frustrated; every deal had a mood other than neutral. On 11 November the repeat check was changed to ignore restated terms and a refused message now hears every earlier reason; the fallback rate has not been measured again since.
+- Demo mode, measured on 11 November: a new deal took 13 model calls and 19,260 Groq tokens; the same deal again 0 calls and 0 tokens; with Groq unreachable the local model answered in 11.8 seconds (loading the model), then 2.7 seconds. The live deals are kept in `runs/live_deals_20261111.json` (505 live on Groq, 508 in demo mode, 509 replayed).
+- Not measured: whether people find the negotiation human. The survey is live and has no answers yet.
+
+1,003 automated tests pass (22 November 2026, 4 minutes 42 seconds).
+
 ## Numbers the report and slides promise
 
 3 negotiation modes · 4 user roles · 2 regional languages (Kannada, Hindi) · 30, 60 and 90-day forecasts ·
-3 trained ML models (B1, B2, B3) plus anomaly detection · up to 5 negotiation rounds · 3 vendors in B4 ·
+3 trained ML models (B1, B2, B3) plus anomaly detection · up to 5 negotiation rounds (plus up to 2 extra for the human-like negotiators) · 3 vendors in B4 ·
 50 customers and 500 simulated past deals (done) · 50 test negotiations · 30 or more attacks · 15 test quotes ·
 10 sample contracts · 16-week plan.
 
