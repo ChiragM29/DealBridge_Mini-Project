@@ -16,6 +16,7 @@ from datetime import date
 
 import auditlog
 import auth
+import authority
 import db
 import explain
 import humanlike
@@ -60,6 +61,10 @@ class Session:
     created_by: str = ""
     version: int = 0
     extra_used: int = 0  # rounds added beyond the agreed number because the AI side wanted one more (strategy.EXTRA_ROUNDS at most)
+    workflow: bool = False  # the companies' paperwork: sign-offs by authority, then orders, invoice, goods received, payment (authority.py)
+    signoffs: dict = field(default_factory=dict)  # side -> the sign-offs that side's authority rules ask for, in order
+    fulfilment: dict = field(default_factory=dict)  # step key -> {"number", "by", "at", "note"} once that step is done
+    requisition: dict | None = None  # {"id", "number"} when the purchase request came from an approved requisition
 
 
 @dataclass
@@ -99,6 +104,7 @@ def state_to_json(s: Session) -> str:
         "pending": s.pending, "declined": s.declined, "outcome": s.outcome,
         "final_offer": asdict(s.final_offer) if s.final_offer else None, "approvals": s.approvals,
         "explanations": s.explanations, "decisions": s.decisions, "status": s.status, "extra_used": s.extra_used,
+        "workflow": s.workflow, "signoffs": s.signoffs, "fulfilment": s.fulfilment, "requisition": s.requisition,
     })
 
 
@@ -121,7 +127,7 @@ class Store:
         return db.connect(self.path)
 
     def create(self, scenario: Scenario, customer_id: int, product_id: int, modes: dict, created_by: str = "",
-               max_rounds: int = 5, escalate_borderline: bool = True) -> int:
+               max_rounds: int = 5, escalate_borderline: bool = True, workflow: bool = False, requisition: dict | None = None) -> int:
         con = self._con()
         try:
             cur = con.execute(
@@ -131,7 +137,8 @@ class Store:
                 (customer_id, product_id, date.today().isoformat(), scenario.qty, scenario.list_price, scenario.unit_cost))
             deal_id = cur.lastrowid
             scenario = Scenario(**{**asdict(scenario), "deal_id": deal_id})
-            session = Session(deal_id, scenario, dict(modes), max_rounds, escalate_borderline, created_by=created_by)
+            session = Session(deal_id, scenario, dict(modes), max_rounds, escalate_borderline, created_by=created_by, workflow=workflow,
+                              requisition=requisition)
             con.execute("INSERT INTO negotiations (deal_id, scenario_json, state_json, version, created_by) "
                         "VALUES (?, ?, ?, 0, ?)", (deal_id, json.dumps(asdict(scenario)), state_to_json(session), created_by))
             con.commit()
@@ -178,7 +185,8 @@ class Store:
         if s.outcome == "open":
             return
         status = "lost" if s.outcome != "accepted" else {
-            "approved_automatically": "won", "approved_by_manager": "won", "rejected_by_manager": "lost"}.get(s.status, "negotiating")
+            "approved_automatically": "won", "approved_by_manager": "won", "approved_after_signoffs": "won", "rejected_by_manager": "lost",
+            "rejected_in_signoff": "lost"}.get(s.status, "negotiating")
         if s.final_offer is not None:
             o, rate = s.final_offer, SellerPolicy().cost_of_capital_percent
             con.execute("UPDATE deals SET discount_percent=?, advance_percent=?, payment_days=?, freebies_cost=?, "
@@ -246,26 +254,51 @@ def incoming_offer(s: Session, side: str) -> Offer | None:
 
 
 def waiting_for(s: Session) -> tuple | None:
-    """Who must act next: ("ai", side), ("human", side), ("manager", side), or None when everything is settled."""
+    """Who must act next: ("ai", side), ("human", side), ("manager", side), ("signoff", side), or None when everything is settled."""
     if s.outcome == "open":
         if s.pending:
             return ("manager", s.pending["side"])
         return (s.modes[s.next_side], s.next_side)
     waiting = [side for side, d in s.decisions.items() if d is None]
-    return ("manager", waiting[0]) if waiting else None
+    if waiting:
+        return ("manager", waiting[0])
+    if s.workflow and s.status == "waiting_for_signoffs":
+        for side in SIDES:
+            if authority.next_signoff(s.signoffs.get(side, [])):
+                return ("signoff", side)
+    return None
+
+
+APPROVED = ("approved_automatically", "approved_by_manager", "approved_after_signoffs")
+
+
+def overall_status(s: Session, approvals: dict) -> str:
+    """The deal's status: the managers' decisions first (deal_status), then, with the paperwork on, each company's sign-offs."""
+    base = deal_status(approvals, s.decisions)
+    if not s.workflow or base not in ("approved_automatically", "approved_by_manager"):
+        return base
+    states = [authority.chain_state(s.signoffs.get(side, [])) for side in SIDES]
+    if "rejected" in states:
+        return "rejected_in_signoff"
+    if "waiting" in states:
+        return "waiting_for_signoffs"
+    return base if all(st == "none" for st in states) else "approved_after_signoffs"
 
 
 class Engine:
     def __init__(self, store: Store, seller_index: PolicyIndex, buyer_index: PolicyIndex, seller_llm=None, buyer_llm=None,
                  explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None, brain: str = "classic",
-                 max_retries: int = 2):
+                 max_retries: int = 2, workflow: bool = False, clock=None):
         """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8).
         brain: "human" for the human-like negotiators (strategy.py decides, the model speaks, one or two extra rounds when close),
         "classic" for the original agents (the model decides, the gate checks).
-        max_retries: how often an AI may rewrite a refused message before the safe fallback is sent (the demo uses 1)."""
+        max_retries: how often an AI may rewrite a refused message before the safe fallback is sent (the demo uses 1).
+        workflow: new deals carry the companies' paperwork (authority.py): sign-offs by authority after the managers, then the orders,
+        the invoice, the goods received and the payment. clock: today's date for that paperwork (the website passes the demo clock)."""
         if brain not in ("human", "classic"):
             raise ValueError("brain must be 'human' or 'classic'")
         self.memory, self.brain, self.max_retries = memory, brain, max_retries
+        self.workflow, self.clock = workflow, clock or date.today
         self.store, self.seller_index, self.buyer_index = store, seller_index, buyer_index
         self.seller_llm, self.buyer_llm, self.explain_llm = seller_llm, buyer_llm, explain_llm
         self.use_llm_explanations, self.claim_seconds = use_llm_explanations, claim_seconds
@@ -273,7 +306,7 @@ class Engine:
     # ---- creating a deal
     def new_deal(self, customer_id: int, product_id: int, qty: int, budget: float, buyer_mode: str = "ai",
                  seller_mode: str = "ai", created_by: str = "", max_rounds: int = 5, escalate_borderline: bool = True,
-                 one_time_fees: float = 0.0) -> int:
+                 one_time_fees: float = 0.0, requisition: dict | None = None) -> int:
         """Start a deal. one_time_fees: installation, delivery and similar fees the buyer will pay on top of the price (from the vendor's
         quotation); they count against the buyer's budget (B1)."""
         if qty <= 0 or budget <= 0 or one_time_fees < 0:
@@ -283,7 +316,7 @@ class Engine:
         scenario = Scenario(customer["name"], customer["risk_level"], product["name"], int(qty), float(product["list_price"]),
                             float(product["unit_cost"]), float(budget), one_time_fees=float(one_time_fees))
         return self.store.create(scenario, customer_id, product_id, {"seller": seller_mode, "buyer": buyer_mode},
-                                 created_by, max_rounds, escalate_borderline)
+                                 created_by, max_rounds, escalate_borderline, workflow=self.workflow, requisition=requisition)
 
     # ---- helpers
     def _agent(self, s: Session, side: str):
@@ -328,7 +361,21 @@ class Engine:
         for side, a in approvals.items():
             if a.status == "needs_manager":
                 s.decisions[side] = True if (side == "seller" and approved_earlier) else None
-        s.status = deal_status(approvals, s.decisions)
+        if s.workflow:
+            s.signoffs = {"seller": authority.seller_signoffs(final, s.scenario),
+                          "buyer": authority.buyer_signoffs(final, s.scenario, finance_head_decided=approvals["buyer"].status == "needs_manager")}
+        s.status = overall_status(s, approvals)
+        self._on_approved(s)
+
+    def _on_approved(self, s: Session) -> None:
+        """Once both companies have signed off, the purchase order and the sales order get their numbers (the first two steps)."""
+        if not s.workflow or s.status not in APPROVED or s.fulfilment:
+            return
+        today = self.clock()
+        for key in ("purchase_order", "sales_order"):
+            step = authority.STEP[key]
+            s.fulfilment[key] = {"number": authority.doc_number(step.prefix, s.deal_id, today), "by": "system", "at": today.isoformat(), "note": ""}
+        s.events.append({"round": s.round, "side": "both", "event": "orders_issued"})
 
     def _check_escalation(self, s: Session) -> None:
         """S9: a seller-side offer that only breaks S2 or S3 waits for the Sales Manager."""
@@ -457,9 +504,57 @@ class Engine:
             s.decisions[side] = bool(approve)
             s.events.append({"round": s.round, "side": side, "event": "final_approval", "approved": bool(approve)})
             approvals = {k: _approval_from_dict(v) for k, v in s.approvals.items()}
-            s.status = deal_status(approvals, s.decisions)
+            s.status = overall_status(s, approvals)
+            self._on_approved(s)
             return self._decided(s, version, role, approve)
         return False
+
+    # ---- the companies' paperwork (authority.py)
+    def signoff(self, deal_id: int, role: str, approve: bool, by: str = "", note: str = "") -> bool:
+        """The next person in a company's sign-off chain approves or refuses the agreed deal. False when it is not their turn."""
+        side = auth.ROLE_SIDE.get(role)
+        self._require(role, side, authority.SIGNOFF_ROLES.get(side, ()), "sign off a deal", deal_id)
+        s = self.store.load(deal_id)
+        if not s.workflow or s.status != "waiting_for_signoffs":
+            return False
+        step = authority.next_signoff(s.signoffs.get(side, []))
+        if step is None or step["role"] != role:
+            return False
+        version = s.version
+        step.update(status="approved" if approve else "rejected", by=by or auth.ROLE_LABEL[role], at=self.clock().isoformat(),
+                    note=" ".join(note.split())[:300])
+        s.events.append({"round": s.round, "side": side, "event": "signoff", "role": role, "approved": bool(approve)})
+        s.status = overall_status(s, {k: _approval_from_dict(v) for k, v in s.approvals.items()})
+        self._on_approved(s)
+        saved = self.store.save(s, version)
+        if saved:
+            auditlog.record(self.store.path, "signoff_decision", role, deal_id, {"approved": bool(approve), "rule": step["rule"], "status": s.status})
+        return saved
+
+    def fulfil(self, deal_id: int, role: str, step_key: str, by: str = "", note: str = "") -> dict:
+        """Do one step after the deal is signed off (invoice, goods received, payment). Raises ValueError when it cannot be done yet."""
+        step = authority.STEP.get(step_key)
+        if step is None or step.role is None:
+            raise ValueError(f"No step called {step_key!r}.")
+        side = auth.ROLE_SIDE.get(role)
+        self._require(role, side, (step.role,), f"do the step '{step.label}'", deal_id)
+        s = self.store.load(deal_id)
+        if not s.workflow or s.status not in APPROVED:
+            raise ValueError("The deal is not signed off yet.")
+        if step_key in s.fulfilment:
+            raise ValueError(f"{step.label}: already done.")
+        missing = [authority.STEP[n].label for n in step.needs if n not in s.fulfilment]
+        if missing:
+            raise ValueError("First: " + "; ".join(missing) + ".")
+        version, today = s.version, self.clock()
+        entry = {"number": authority.doc_number(step.prefix, deal_id, today), "by": by or auth.ROLE_LABEL[role], "at": today.isoformat(),
+                 "note": " ".join(note.split())[:300]}
+        s.fulfilment[step_key] = entry
+        s.events.append({"round": s.round, "side": "both", "event": "fulfilment", "step": step_key})
+        if not self.store.save(s, version):
+            raise ValueError("The deal changed meanwhile. Look again and retry.")
+        auditlog.record(self.store.path, "fulfilment_step", role, deal_id, {"step": step_key, "number": entry["number"]})
+        return entry
 
     def _decided(self, s: Session, version: int, role: str, approve: bool) -> bool:
         saved = self.store.save(s, version)
@@ -491,4 +586,7 @@ class Engine:
                 "outcome": s.outcome, "status": s.status, "turns": turns, "events": [e for e in s.events if e["side"] in (side, "both")],
                 "final_offer": asdict(s.final_offer) if s.final_offer else None,
                 "approval": s.approvals.get(side), "explanation": s.explanations.get(side), "decision": s.decisions.get(side),
-                "pending": pending}
+                "pending": pending, "workflow": s.workflow,
+                "signoffs": [dict(step) for step in s.signoffs.get(side, [])],  # a company's internal approvals stay inside it
+                "fulfilment": {k: dict(v) for k, v in s.fulfilment.items()},  # orders, invoice and payment are shared paperwork
+                "requisition": s.requisition if side == "buyer" else None}

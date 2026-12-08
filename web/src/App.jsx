@@ -14,6 +14,7 @@ import Insights from "./pages/Insights";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Quotes from "./pages/Quotes";
+import Requisitions from "./pages/Requisitions";
 import Survey from "./pages/Survey";
 import SurveyResults from "./pages/SurveyResults";
 import Vendors from "./pages/Vendors";
@@ -34,6 +35,7 @@ export default function App() {
       <Route path="/survey" element={<Survey />} />
       <Route path="/app" element={<RequireLogin><Shell /></RequireLogin>}>
         <Route index element={<Home />} />
+        <Route path="requisitions" element={<Requisitions />} />
         <Route path="deals" element={<Deals />} />
         <Route path="deals/:id" element={<Deal />} />
         <Route path="approvals" element={<Approvals />} />

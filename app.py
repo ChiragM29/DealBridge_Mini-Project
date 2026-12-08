@@ -809,16 +809,18 @@ def page_quote_reader(user: dict) -> None:
     if ocr.paddle_available():
         engine = {"RapidOCR: about 2 seconds a page": "rapidocr", "PaddleOCR: a little more accurate, about 40 seconds a page": "paddle"}[
             st.radio("Reading scans and photos with", ["RapidOCR: about 2 seconds a page", "PaddleOCR: a little more accurate, about 40 seconds a page"])]
-    files = {u.name: u.getvalue() for u in uploads} | {name: samples[name].read_bytes() for name in picked}
+    taken = set()  # each file is read as itself: a second Quotation.pdf becomes "Quotation (2).pdf", and a sample never replaces an upload
+    files = [(quotes.unique_name(name, taken), name, data)
+             for name, data in [(u.name, u.getvalue()) for u in uploads] + [(name, samples[name].read_bytes()) for name in picked]]
     if not files:
         st.info("Add one or more quotations. With two or more, they are compared on total cost.")
         return
     read = {}
-    for name, data in files.items():
+    for label, name, data in files:
         try:
-            read[name] = read_quotation(name, data, engine)
+            read[label] = read_quotation(name, data, engine)
         except Exception as err:  # an unreadable file, or a scan with no OCR installed
-            st.error(f"{name}: {err}")
+            st.error(f"{label}: {err}")
     if len(read) > 1:
         rows = quotes.compare({name: q for name, (_, q) in read.items()}, budget or None)
         table = pd.DataFrame([{"Quotation": r["quote"], "Vendor": r["vendor"], "Vendor's own total (Rs)": round(r["headline"]), "Hidden fees (Rs)": round(r["hidden"]),

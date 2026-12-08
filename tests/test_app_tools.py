@@ -105,6 +105,20 @@ def test_an_uploaded_quotation_is_read_like_a_sample(web):
     assert {m.label: m.value for m in at.metric}["Total cost"] == money(key_of(name)["true_total"])
 
 
+def test_each_chosen_file_is_read_as_itself_even_with_the_same_name(web):
+    """Before, files were kept by name: a second Quotation.pdf replaced the first, and a sample replaced an upload of the same name."""
+    a, b = (SAMPLES / "quotes" / "quote_demo_a.pdf").read_bytes(), (SAMPLES / "quotes" / "quote_demo_b.pdf").read_bytes()
+    at = goto(logged_in(web, "procure"), "Quote reader")
+    at.file_uploader[0].set_value([("Quotation.pdf", a, "application/pdf"), ("Quotation.pdf", b, "application/pdf")]).run()
+    assert not at.exception
+    rows = at.dataframe[0].value
+    assert sorted(zip(rows["Quotation"], rows["Vendor"])) == [("Quotation (2).pdf", "Cauvery Business Systems"), ("Quotation.pdf", "Hoysala Tech Supplies")]
+    at.file_uploader[0].set_value([("quote_300.pdf", a, "application/pdf")]).run()
+    at.multiselect[0].select("quote_300.pdf").run()
+    rows = at.dataframe[0].value
+    assert sorted(zip(rows["Quotation"], rows["Vendor"])) == [("quote_300 (2).pdf", key_of("quote_300.pdf")["vendor"]), ("quote_300.pdf", "Hoysala Tech Supplies")]
+
+
 def test_a_file_that_cannot_be_read_gives_a_message_and_not_a_crash(web):
     at = goto(logged_in(web, "procure"), "Quote reader")
     at.file_uploader[0].set_value(("broken.pdf", b"this is not really a PDF file", "application/pdf")).run()

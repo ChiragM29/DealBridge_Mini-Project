@@ -229,6 +229,16 @@ def test_reuse_gives_the_same_words_for_the_same_request_even_when_creative(monk
     assert llm.ask("other", temperature=0.7) == "second"
 
 
+def test_reused_words_play_on_a_server_without_a_key_and_only_new_requests_need_one(monkeypatch):
+    monkeypatch.setenv("LLM_REUSE", "1")
+    FakeOpenAI.outcomes = [answer("rehearsed words")]
+    llm.ask("rehearsed", temperature=0.7)
+    monkeypatch.delenv("GROQ_API_KEY")  # for example the website on the internet before its key is added
+    assert llm.ask("rehearsed", temperature=0.7) == "rehearsed words" and len(FakeOpenAI.requests) == 1
+    with pytest.raises(RuntimeError, match="No API key"):
+        llm.ask("never said before", temperature=0.7)
+
+
 def test_reused_words_still_play_when_the_local_model_stands_in(monkeypatch):
     monkeypatch.setenv("LLM_REUSE", "1")
     FakeOpenAI.outcomes = [answer("written on groq")]

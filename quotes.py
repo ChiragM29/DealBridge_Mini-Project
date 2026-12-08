@@ -36,6 +36,16 @@ SUBTOTAL_LINE = re.compile(r"sub\s*-?\s*total|taxable\s+(?:value|amount)|amount\
 TERMS_HEADING = re.compile(r"^\W*(?:terms|notes?|conditions|other\s+charges|remarks|important|please\s+note)\b", re.I)
 TAX_WORDS = re.compile(r"\b(?:[ICSU]?GST|VAT|tax(?:es)?)\b", re.I)
 PAYMENT_WORDS = re.compile(r"payment|advance|balance|\bnet\s+\d+", re.I)
+# "Advance (10% of the goods)  Rs 31,680" and "Balance, due 45 days after delivery  Rs 2,85,120" say how the total is paid: they are
+# not an item or a fee. Payment words are needed too, so an item named "Advance replacement warranty" or "Balance board" stays an item.
+PAYMENT_SPLIT = re.compile(
+    r"^\W*(?:advance\b(?=.*(?:%|\b(?:payment|paid|received|against|balance)\b|\bwith\s+(?:the\s+)?(?:order|po)\b))"
+    r"|balance\b(?=.*(?:%|\b(?:due|payable|payment|paid)\b|\b\d+\s*days?\b|\b(?:on|after)\s+(?:delivery|dispatch|installation|invoice)\b)))",
+    re.I)
+VENDOR_LABEL = re.compile(r"^\W*(?:from|vendor|supplier|seller|quoted\s+by)\s*[:\-]\s*", re.I)  # "From: Sahyadri Systems Pvt. Ltd."
+LIST_NUMBER = re.compile(r"^(\d{1,2})[.)]\s")  # "2. GST @ 18% is extra as applicable."
+JOINED_LIST_NUMBER = re.compile(r"^(\d{1,2})\.(?=\d{1,3}(?:\.\d{1,2})?\s*%)")  # "1.100% advance ...": OCR lost the space after "1."
+SERIAL_HEADER = re.compile(r"^\W*(?:s[li1]\.?|s\.?\s?no\.?|sr\.?(?:\s?no\.?)?|#)\s+(?:description|item|particulars|product)", re.I)  # "Sl  Description  Qty ..." (OCR may read Sl as SI)
 DISCOUNT_LINE = re.compile(r"^\W*(?:less\b|disc)", re.I)
 LABEL_LINE = re.compile(r"^(?:quantity|qty|unit price|rate|item)\b", re.I)
 PER_PERIOD = re.compile(r"(?:\bper\b|\ba\b|\beach\b|/)\s*(month|quarter|year|annum)\b|\b(monthly|quarterly|yearly|annually)\b", re.I)
@@ -101,6 +111,25 @@ def numbers(text: str) -> list[Num]:
             before = text[max(0, m.start() - 4):m.start()]
             found.append(Num(value, m.start(), m.end(), text[m.end():m.end() + 2].lstrip().startswith("%"), bool(re.search(r"Rs\s*$", before))))
     return found
+
+
+def _list_numbers_apart(lines: list[str]) -> list[str]:
+    """In a numbered list of terms OCR can drop the space after the number: "1. 100% advance payment is required before dispatch."
+    came back as "1.100% advance ...", a 1.1% advance. The space is put back only when the line sits in such a list: the numbered
+    line before it carries the previous number, or the numbered line after it the next one. So "2.5% advance" above the list of
+    terms, or anywhere else on its own, stays 2.5%."""
+    marks = [int(m.group(1)) if (m := LIST_NUMBER.match(line)) else None for line in lines]
+    out = []
+    for i, line in enumerate(lines):
+        m = JOINED_LIST_NUMBER.match(line)
+        if m:
+            k = int(m.group(1))
+            before = next((n for n in reversed(marks[:i]) if n is not None), None)
+            after = next((n for n in marks[i + 1:] if n is not None), None)
+            if (k > 1 and before == k - 1) or after == k + 1:
+                line = f"{m.group(1)}. {line[m.end():]}"
+        out.append(line)
+    return out
 
 
 def _prose(line: str) -> bool:
@@ -259,6 +288,7 @@ def _describe(unit: str) -> str:
     """The product's name from a table row: the first cell with words in it, without a trailing "12 Nos @ 60,000"."""
     cells = [c.strip() for c in re.split(r" {2,}", unit)]
     cell = next((c for c in cells if re.search(r"[A-Za-z]{3}", c)), "")
+    cell = re.sub(r"^supply\s+of\s+", "", cell, flags=re.I)  # "Supply of Tablet 10 inch, 35 Nos @ 37,000": the product is the tablet
     return re.sub(r"[,\s]*\d+\s*(?:nos?\.?|units?|pcs)\b.*$|\s*@.*$", "", cell, flags=re.I).strip(" :-,")
 
 
@@ -306,7 +336,7 @@ def _payment_in(units: list[str]) -> tuple[float | None, int | None]:
         if not PAYMENT_WORDS.search(u):
             continue
         m = (re.search(r"(\d+(?:\.\d+)?)\s*%\s*(?:in\s+)?(?:advance|upfront|with (?:the )?order)", u, re.I)
-             or re.search(r"advance(?: payment)?\s*(?:of|:)?\s*(\d+(?:\.\d+)?)\s*%", u, re.I))
+             or re.search(r"advance(?: payment)?\s*(?:of|:|\()?\s*(\d+(?:\.\d+)?)\s*%", u, re.I))
         if m and advance is None:
             advance = float(m.group(1))
         m = (re.search(r"within\s+(\d+)\s*days", u, re.I) or re.search(r"\bnet\s+(\d+)", u, re.I)
@@ -322,7 +352,7 @@ def _vendor(lines: list[str]) -> str:
     skip = re.compile(r"quotation|quote|proforma|invoice|statement|subject|dear|date|price", re.I)
     for line in lines[:6]:
         if re.search(r"[A-Za-z]{3}", line) and not skip.search(line) and not re.match(r"^(?:no\.|gstin|to:)", line, re.I):
-            return line.strip()
+            return VENDOR_LABEL.sub("", line).strip()
     return ""
 
 
@@ -333,9 +363,12 @@ def _is_total(unit: str) -> bool:
 
 def _find_items(units: list[str], warnings: list[str]) -> tuple[list[Item], float]:
     discount, items, from_rows, pending, named = None, [], [], None, ""
+    numbered = any(SERIAL_HEADER.search(u) for u in units)  # the table has a serial-number column
     for u in units:
         if discount is None:
             discount = _discount_in(u)
+        if PAYMENT_SPLIT.search(u):  # "Balance, due 45 days after delivery  Rs 2,85,120" is not 6,336 units at Rs 45
+            continue
         narrative = NARRATIVE_ITEM.search(u)
         if narrative and parse_number(narrative.group(3)):
             qty, price = int(narrative.group(1)), parse_number(narrative.group(3))
@@ -355,6 +388,9 @@ def _find_items(units: list[str], warnings: list[str]) -> tuple[list[Item], floa
         elif not TAX_WORDS.search(u) and not TOTAL_LINE.search(u):
             row = _item_from_row(u)
             if row:
+                serial = rf"{len(items) + 1}[.)]?\s+(?=\S)"
+                if numbered and re.match(serial, re.split(r" {2,}", u)[0]):  # OCR joined the serial number to the name: "1 Wi-Fi 6 access point"
+                    row = Item(re.sub("^" + serial, "", row.description), row.qty, row.list_price, row.net_amount)
                 items.append(row)
                 gross = row.qty * row.list_price
                 if abs(gross - row.net_amount) > TOLERANCE:  # the amount is already after a discount column
@@ -382,8 +418,8 @@ def _find_fees(units: list[str], last_total: int | None, terms_from: int | None,
     fees, seen = [], set()
     for index, u in enumerate(units):
         if (TAX_WORDS.search(u) or TOTAL_LINE.search(u) or SUBTOTAL_LINE.search(u) or DISCOUNT_LINE.search(u)
-                or LABEL_LINE.search(u) or _item_from_row(u)):
-            continue
+                or LABEL_LINE.search(u) or PAYMENT_SPLIT.search(u) or _item_from_row(u)):
+            continue  # a payment split ("Balance, due 45 days after delivery") is part of the total, not a delivery fee
         body = ADD_LINE.sub("", u)
         category = _category(body)
         in_tail = (last_total is not None and index > last_total) or (terms_from is not None and index >= terms_from)
@@ -417,7 +453,7 @@ def _find_fees(units: list[str], last_total: int | None, terms_from: int | None,
 
 def read_quote(lines) -> Quote:
     """Read a quotation from its text lines (a list of strings, as ocr.read_lines gives them)."""
-    lines = [normalize(l) for l in lines if l and l.strip()]
+    lines = _list_numbers_apart([normalize(l) for l in lines if l and l.strip()])
     units = merge_wrapped(lines)
     warnings: list[str] = []
     total_at = [i for i, u in enumerate(units) if _is_total(u)]
@@ -545,6 +581,19 @@ def _reconcile(fees: list[Fee], net: float, tax_percent, tax_included: bool, yea
 
 
 # ---------------------------------------------------------------------------------------------- comparing quotes
+
+def unique_name(name: str, taken: set) -> str:
+    """The file's name, with " (2)", " (3)" ... added when a quotation chosen earlier has the same name (in any case): two vendors'
+    files are often both called Quotation.pdf, and each must be read, compared and shown as itself. Records the name in taken."""
+    stem, dot, ext = name.rpartition(".")
+    stem, suffix = (stem, dot + ext) if stem else (name, "")  # split at the last dot, as the Quotations page does
+    label, n = name, 1
+    while label.lower() in taken:
+        n += 1
+        label = f"{stem} ({n}){suffix}"
+    taken.add(label.lower())
+    return label
+
 
 def compare(quotes: dict, budget: float | None = None) -> list[dict]:
     """Rank quotes by total cost (B2), cheapest first. 'headline' is what the vendor's own total includes; 'total' adds the

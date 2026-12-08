@@ -1,0 +1,21 @@
+# What the website server needs, at the versions the project was tested with (the full list for the laptop is ../../requirements.txt;
+# the Streamlit app, the Telegram bot and the tests are not part of the website, so their packages are left out here).
+openai==3.31.0
+python-dotenv==1.2.4
+pandas==3.0.6
+numpy==2.5.4
+scipy==1.18.1
+scikit-learn==1.9.1
+xgboost-cpu==3.4.1
+shap==0.54.1
+prophet==1.5.0
+chromadb==1.5.9
+langgraph==1.2.16
+pymupdf==1.28.2
+reportlab==5.1.0
+rapidocr==3.10.0
+onnxruntime==1.31.0
+fastapi==0.162.3
+uvicorn==0.54.0
+python-multipart==0.0.32
+httpx==0.28.1

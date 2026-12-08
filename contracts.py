@@ -82,8 +82,57 @@ class Finding:
     source: str = "rules"  # "rules", "language model" or "both"
 
 
+FLAT_LINE = 1200  # a line this long is a whole page or more: text taken from a PDF that lost its line breaks
+PASSAGE_CHARS = 900  # the size of the passages a flattened contract without clause numbers is cut into
+INLINE_NUMBER = re.compile(r"(?:^|(?<=[.:;)\]\"'”]) )(\d{1,2})\.\s+(?=[A-Z(\"“])")
+
+
 def split_clauses(text: str) -> list[Clause]:
-    """Split a contract into numbered clauses. A line such as "7. Term and Renewal" starts one; so does "7. Term. The text ..."."""
+    """Split a contract into numbered clauses. A line such as "7. Term and Renewal" starts one; so does "7. Term. The text ...".
+    Text taken from a PDF often comes as one long line per page with the clause numbers inside it ("... agree as follows: 1. All
+    capitalized terms ... 2. The supply terms ..."), as in the real contracts of CUAD (eval_cuad.py). Then the numbers are found
+    inside the text, in order; if there are none, the text is cut into short passages, so every part of it is still checked."""
+    clauses = _split_lines(text)
+    if sum(1 for c in clauses if c.number) >= 3 or max((len(line) for line in text.splitlines()), default=0) < FLAT_LINE:
+        return clauses
+    inline = _split_inline(text)
+    return inline if sum(1 for c in inline if c.number) >= 3 else _split_passages(text)
+
+
+def _heading(s: str) -> str:
+    m = re.match(r"([A-Z][A-Za-z ,&'/-]{2,60}?)\.\s", s)  # "Term and Renewal. " or "DEFINITIONS. "
+    return m.group(1) if m else " ".join(s.split()[:6])
+
+
+def _split_inline(text: str) -> list[Clause]:
+    """Clauses of a flattened contract: "1. ", "2. ", "3. " ... in order, found inside the text."""
+    flat = " ".join(text.split())
+    out, number, start, heading = [], 0, 0, "Preamble"
+    for m in INLINE_NUMBER.finditer(flat):
+        if int(m.group(1)) != number + 1:
+            continue  # "Section 3. above" or a stray number: only the next clause number in order starts a clause
+        out.append(Clause(number, heading, flat[start:m.start()].strip()))
+        number, start = int(m.group(1)), m.end()
+        heading = _heading(flat[start:start + 120])
+    out.append(Clause(number, heading, flat[start:].strip()))
+    return [c for c in out if c.text or c.number]
+
+
+def _split_passages(text: str, size: int = PASSAGE_CHARS) -> list[Clause]:
+    """A flattened contract with no clause numbers at all, cut into numbered passages of about `size` characters at sentence ends."""
+    out, buf = [], []
+    for s in sentences(" ".join(text.split())):
+        buf.append(s)
+        if sum(len(x) for x in buf) >= size:
+            out.append(Clause(len(out) + 1, f"Part {len(out) + 1}", " ".join(buf)))
+            buf = []
+    if buf:
+        out.append(Clause(len(out) + 1, f"Part {len(out) + 1}", " ".join(buf)))
+    return out
+
+
+def _split_lines(text: str) -> list[Clause]:
+    """Clauses that start on their own line: "7. Term and Renewal" or "7. Term. The text ..."."""
     clauses: list[Clause] = []
     number, heading, body = 0, "Preamble", []
     for raw in text.splitlines():
@@ -118,12 +167,18 @@ def _first(text: str, pattern: str) -> str:
 
 # ------------------------------------------------------------------------------------------------ the detectors
 
-UNLIMITED = r"\bunlimited\b|without (?:any )?limit|no (?:limit|cap|ceiling|maximum)\b|not (?:be )?(?:limited|capped)|uncapped"
+# "including, without limitation, ..." and "including but not limited to ..." only introduce a list: they say nothing about liability
+# (found on the real CUAD contracts, where they caused nearly every false alarm of K1)
+UNLIMITED = r"\bunlimited\b|without (?:any )?limit(?!ation)|no (?:limit|cap|ceiling|maximum)\b|not (?:be )?(?:limited|capped)(?! to\b)|uncapped"
 LIABILITY_CONTEXT = r"liab|loss|damage|costs?\b|expense|responsib"
 CAP_WORDS = r"(?:shall|will|does|do|can|may) not exceed|(?:is|are|be) (?:limited|capped) to|\blimited to\b|capped at|\bcap of\b|maximum liability|aggregate liability"
 MUTUAL = r"either party|each party|both parties|any party|a party (?:may|shall|that)|the parties"
 RENEWAL = (r"renew(?:s|ed)?\s+automatically|automatic(?:ally)?\s+(?:renew|extend|continu)|automatically\s+(?:renew|extend|continu)"
-           r"|auto-?renew|deemed\s+(?:to be\s+)?renewed|is\s+automatically\s+extended")
+           r"|auto-?renew|deemed\s+(?:to be\s+)?renewed|is\s+automatically\s+extended"
+           # the evergreen wordings of real contracts, with no "automatically": the term goes on unless someone gives notice
+           r"|(?:renew|extend|continue)(?:s|ed)?\s+(?:in (?:full )?(?:force and )?effect\s+)?(?:thereafter\s+)?for\s+(?:an?\s+)?"
+           r"(?:additional|successive|further|subsequent)\s+(?:\w+[- ])?(?:\w+\s+)?(?:terms?|periods?|years?)"
+           r"|notice of (?:its )?(?:intention )?(?:not to renew|non-?renewal)")
 PRICE_VERBS = r"revis|chang|increas|vary|varies|adjust|modif|amend"
 PRICE_FREEDOM = r"at any time|sole discretion|from time to time|without (?:prior )?(?:notice|consent)|unilateral|whenever|as it (?:sees fit|decides|determines)"
 PRICE_PROTECTION = r"stay fixed|remain fixed|fixed for|only by (?:a )?written (?:amendment|agreement)|unless the customer has agreed|with the customer's (?:prior )?(?:written )?consent|firm for"

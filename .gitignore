@@ -10,3 +10,9 @@ runs/
 demo_users.txt
 *.db-wal
 *.db-shm
+
+# real public documents downloaded on 3 Dec 2026 (CUAD contracts, MSMED Act, procurement manual): large, re-downloadable
+data/real_documents/
+
+# the Hugging Face Space's files, written by deploy_hf.py --folder to try them with Docker
+space_build/

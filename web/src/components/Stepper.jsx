@@ -5,7 +5,7 @@ import { Check, ClipboardList, Handshake, MessagesSquare, ShieldCheck } from "lu
 export const STEPS = [
   { id: "prepare", label: "Prepare", hint: "Know your numbers", icon: ClipboardList },
   { id: "negotiate", label: "Negotiate", hint: "The AIs bargain", icon: MessagesSquare },
-  { id: "approve", label: "Approve", hint: "A manager checks", icon: ShieldCheck },
+  { id: "approve", label: "Approve", hint: "The approvers sign", icon: ShieldCheck },
   { id: "close", label: "Close", hint: "Sign and send", icon: Handshake },
 ];
 

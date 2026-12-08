@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
+import auth
 import llm
 from tests.test_app import low_risk_customer_index, passwords, web  # noqa: F401
 from tests.test_humanlike import Speaker
@@ -51,12 +52,30 @@ def test_logins_need_the_right_password_and_a_session(client, web):  # noqa: F81
     assert client.get("/api/me").json()["side"] == "seller"
     client.post("/api/logout")
     assert client.get("/api/me").status_code == 401
-    assert {u["username"] for u in client.get("/api/demo-users").json()} == {"sales", "salesmgr", "procure", "finance"}
+    assert {u["username"] for u in client.get("/api/demo-users").json()} == {u for u, _, _ in auth.DEMO_USERS}
 
 
 def test_demo_logins_can_be_switched_off(client, monkeypatch):
     monkeypatch.setenv("DEALBRIDGE_DEMO", "0")
     assert client.post("/api/demo-login", json={"username": "sales"}).status_code == 403 and client.get("/api/demo-users").json() == []
+
+
+def test_the_login_cookie_is_first_party_on_the_laptop_and_marked_for_https_on_the_internet(client, monkeypatch):
+    cookie = client.post("/api/demo-login", json={"username": "sales"}).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie and "secure" not in cookie
+    # the Hugging Face Space (DEALBRIDGE_PUBLIC=1) also shows the site inside a frame on huggingface.co
+    monkeypatch.setattr(api, "PUBLIC", True)
+    cookie = client.post("/api/demo-login", json={"username": "sales"}).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=none" in cookie and "secure" in cookie and "partitioned" in cookie
+    assert "partitioned" in client.post("/api/logout").headers["set-cookie"].lower()  # the same cookie is removed
+
+
+def test_the_telegram_card_knows_whether_the_bot_runs_with_this_server(client, monkeypatch):
+    login(client, "sales")
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    assert client.get("/api/digest").json()["telegram_bot"] is False
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:not-a-real-token")
+    assert client.get("/api/digest").json()["telegram_bot"] is True
 
 
 def test_only_the_procurement_officer_sends_a_request_and_only_sellers_see_customer_risk(client, web):  # noqa: F811

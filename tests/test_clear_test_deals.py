@@ -3,6 +3,7 @@ import auditlog
 import clear_test_deals
 import db
 import reminders
+import requisitions
 from tests.test_app import engine_for, low_risk_customer_id, web  # noqa: F401
 
 
@@ -30,4 +31,18 @@ def test_only_the_negotiated_deals_and_their_rows_are_removed(web):  # noqa: F81
     assert [r["deal_id"] for r in auditlog.recent(db_path)] == [None]
     assert reminders.clock_offset(con) == 0
     assert clear_test_deals.plan(con)["deals"] == []
+    con.close()
+
+
+def test_requisitions_are_cleared_and_numbered_from_one_again(web):  # noqa: F811
+    db_path = web[0]
+    con = db.connect(db_path)
+    for _ in range(2):
+        requisitions.create(con, "requester", "IT", 1, 1, 10, 540000, "Laptops for new joiners.")
+    auditlog.record(db_path, "requisition", "requester", None, {"action": "raised"})
+    assert clear_test_deals.plan(con)["requisitions"] == 2
+    clear_test_deals.clear(con)
+    assert clear_test_deals.plan(con)["requisitions"] == 0 and auditlog.recent(db_path) == []
+    rid = requisitions.create(con, "requester", "IT", 1, 1, 10, 540000, "Laptops for new joiners.")
+    assert requisitions.get(con, rid)["number"].endswith("/00001")
     con.close()

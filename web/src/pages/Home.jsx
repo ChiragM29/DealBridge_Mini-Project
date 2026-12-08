@@ -1,13 +1,22 @@
 // "Today": what needs this person now, the same digest the Telegram bot sends each morning, and the money still to come in.
 import { motion } from "framer-motion";
-import { ArrowRight, BellRing, CalendarClock, CheckCircle2, Clock3, FileSearch, Handshake, IndianRupee, MessageCircle, Plus, Send, ShieldCheck, Trophy } from "lucide-react";
+import { ArrowRight, BellRing, CalendarClock, CheckCircle2, ClipboardList, Clock3, FileCheck2, FileSearch, Handshake, IndianRupee, MessageCircle, PenLine, Plus, Send, ShieldCheck, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { Badge, Button, Card, Empty, fadeUp, Stat, stagger, useToast } from "../components/ui";
-import { api, rupees, short } from "../lib";
+import { api, PAYMENT_ROLES, rupees, short } from "../lib";
 
+const TASKS = "/app/approvals";
 const NEXT = {
+  requester: { text: "When your department needs something, raise a purchase requisition. The Purchase Manager approves it, then Procurement asks the vendor.", primary: { to: "/app/requisitions", label: "Raise a requisition", icon: ClipboardList } },
+  purchase_manager: { text: "Approve the requisitions that need you, and sign off purchases of Rs 2 lakh or more.", primary: { to: TASKS, label: "Open my tasks", icon: ShieldCheck }, secondary: { to: "/app/requisitions", label: "Requisitions", icon: ClipboardList } },
+  stores: { text: "When goods arrive against a purchase order, check them and record the goods received note (GRN).", primary: { to: TASKS, label: "Open my tasks", icon: FileCheck2 } },
+  accounts_payable: { text: "Match each purchase order, goods received note and tax invoice, then release the payment.", primary: { to: TASKS, label: "Open my tasks", icon: IndianRupee } },
+  credit_controller: { text: "Sign off deals that give long credit to medium- or high-risk customers. The dashboard shows the cash still to come in.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
+  legal_manager: { text: "Review the contract of every deal of Rs 10 lakh or more before it is signed. The contract checker reads clauses for you.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/contracts", label: "Check a contract", icon: FileSearch } },
+  director: { text: "Sign deals of Rs 25 lakh or more and any discount of 10% or more. The dashboard and the audit log show the whole picture.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
+  accounts_receivable: { text: "Issue the tax invoice once the sales order is confirmed, and confirm each payment when the money arrives.", primary: { to: TASKS, label: "Open my tasks", icon: FileCheck2 }, secondary: { to: "/app/insights", label: "Cash forecast", icon: Trophy } },
   procurement_officer: { text: "Start with a purchase request, or prepare first by reading the vendors' quotations.", primary: { to: "/app/deals?new=1", label: "New purchase request", icon: Plus }, secondary: { to: "/app/quotes", label: "Read quotations", icon: FileSearch } },
   salesperson: { text: "Requests from buyers arrive in Deals. Meera negotiates for you inside the rules; open a deal to watch her or take over.", primary: { to: "/app/deals", label: "Open my deals", icon: Handshake } },
   sales_manager: { text: "Approve the deals that need you, then check the dashboard for cash coming in and anything unusual.", primary: { to: "/app/approvals", label: "Open approvals", icon: ShieldCheck }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
@@ -36,14 +45,20 @@ export default function Home() {
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [deals, setDeals] = useState([]);
+  const [tasks, setTasks] = useState([]);
   const [code, setCode] = useState("");
   const seller = user.side === "seller";
 
   const load = () => {
     api("/api/digest").then(setD).catch((e) => toast(e.message, "stop"));
     api("/api/deals").then(setDeals).catch(() => {});
+    api("/api/tasks").then((t) => setTasks(t.filter((x) => x.kind !== "manager"))).catch(() => {}); // managers' decisions come with the digest
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 10000); // work done on another device shows up here
+    return () => clearInterval(t);
+  }, []);
 
   const clock = async (days) => setD(await api("/api/digest/clock", { method: "POST", body: { days } }));
   const paid = async (id) => {
@@ -60,6 +75,8 @@ export default function Home() {
   const g = d?.digest;
   const day = d ? new Date(d.as_of + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
   const needs = g ? [...g.actions.map((a) => ({ ...a, kind: "move" })), ...g.approvals.map((a) => ({ ...a, kind: "approve" }))] : [];
+  const taskIcon = { signoff: PenLine, fulfil: FileCheck2, requisition: ClipboardList, order: Handshake };
+  const total = needs.length + tasks.length;
 
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="mx-auto max-w-6xl space-y-6">
@@ -78,20 +95,24 @@ export default function Home() {
       <motion.div variants={fadeUp} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Your move" value={count("your_move")} icon={Clock3} tone="gold" hint="deals waiting for your reply" />
         <Stat label="Negotiating" value={count("negotiating")} icon={MessageCircle} hint="the AIs are talking" />
-        <Stat label="Needs approval" value={count("approval")} icon={ShieldCheck} tone="warn" hint="waiting for a manager" />
+        <Stat label="Needs approval" value={count("approval")} icon={ShieldCheck} tone="warn" hint="waiting for a manager or sign-offs" />
         <Stat label="Won" value={count("won")} icon={CheckCircle2} tone="go" hint="agreed and approved" />
       </motion.div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <motion.div variants={fadeUp}>
           <Card className="p-5">
-            <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Needs you now</h2>{g && <Badge tone={needs.length ? "gold" : "go"}>{needs.length || "all clear"}</Badge>}</div>
+            <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Needs you now</h2>{g && <Badge tone={total ? "gold" : "go"}>{total || "all clear"}</Badge>}</div>
             <div className="mt-3 -mx-2">
               {!g && [0, 1].map((i) => <div key={i} className="skeleton mx-2 my-2 h-12" />)}
-              {g && needs.length === 0 && <Empty icon={CheckCircle2} title="Nothing needs you right now.">New requests, replies and approvals will show up here, and in the Telegram digest.</Empty>}
+              {g && total === 0 && <Empty icon={CheckCircle2} title="Nothing needs you right now.">New requests, replies, approvals and steps of the paperwork will show up here, and in the Telegram digest.</Empty>}
               {needs.map((a) => (
                 <Row key={`${a.kind}${a.deal_id}`} to={`/app/deals/${a.deal_id}`} icon={a.kind === "move" ? Clock3 : ShieldCheck} tone={a.kind === "move" ? "pine" : "warn"}
                   title={`Deal ${a.deal_id}: ${a.qty} × ${a.product}`} sub={`${a.customer} · ${a.what}`} />
+              ))}
+              {tasks.map((t) => (
+                <Row key={`${t.kind}${t.deal_id || t.requisition_id}${t.step || ""}`} to={t.deal_id ? `/app/deals/${t.deal_id}` : t.kind === "order" ? `/app/deals?new=1&req=${t.requisition_id}` : "/app/requisitions"}
+                  icon={taskIcon[t.kind] || ShieldCheck} tone={t.kind === "signoff" ? "warn" : "pine"} title={t.what} sub={t.title} />
               ))}
             </div>
           </Card>
@@ -115,7 +136,7 @@ export default function Home() {
                         <td className="py-2.5">{p.customer}</td>
                         <td className="py-2.5 text-right tabular-nums">{rupees(p.balance)}</td>
                         <td className="py-2.5">{new Date(p.due).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}{p.days_overdue > 0 && <Badge tone="stop" className="ml-2">{p.days_overdue} d late</Badge>}</td>
-                        <td className="py-2.5 text-right"><Button size="sm" variant="ghost" onClick={() => paid(p.deal_id)}>Mark paid</Button></td>
+                        <td className="py-2.5 text-right">{PAYMENT_ROLES.includes(user.role) && <Button size="sm" variant="ghost" onClick={() => paid(p.deal_id)}>Mark paid</Button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -146,6 +167,8 @@ export default function Home() {
                   <div className="text-sm text-ink-soft">Send this to <b>@DealBridge_VVCE_bot</b> on Telegram:</div>
                   <div className="mt-2 rounded-xl bg-paper-deep px-4 py-3 text-center font-mono text-2xl font-semibold tracking-[.3em]">/link {code}</div>
                 </motion.div>
+              ) : d && !d.telegram_bot ? (
+                <p className="text-sm text-ink-soft">The bot runs on the project's own computer, so linking a phone is not offered on this copy of the website. The message it sends is below.</p>
               ) : <Button variant="ghost" onClick={telegram} className="w-full">Get a link code</Button>}
               <details className="mt-4 text-sm"><summary className="cursor-pointer text-ink-mute">Preview today's message</summary><pre className="mt-2 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 font-sans text-xs text-ink-soft">{d?.text}</pre></details>
             </div>

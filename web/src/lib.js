@@ -49,9 +49,21 @@ export const LANE = {
   closed: { title: "No deal", tone: "mute" },
 };
 export const ROLE_NAV = {
+  // the selling company
   salesperson: ["home", "deals", "contracts", "survey"],
   sales_manager: ["home", "deals", "approvals", "insights", "audit", "contracts", "survey"],
-  procurement_officer: ["home", "deals", "quotes", "vendors", "contracts", "survey"],
-  finance_head: ["home", "deals", "approvals", "quotes", "vendors", "audit", "contracts", "survey"],
+  credit_controller: ["home", "deals", "approvals", "insights", "contracts", "survey"],
+  legal_manager: ["home", "deals", "approvals", "contracts", "survey"],
+  director: ["home", "deals", "approvals", "insights", "audit", "contracts", "survey"],
+  accounts_receivable: ["home", "deals", "approvals", "insights", "survey"],
+  // the buying company
+  requester: ["home", "requisitions", "deals", "survey"],
+  procurement_officer: ["home", "requisitions", "deals", "quotes", "vendors", "contracts", "survey"],
+  purchase_manager: ["home", "requisitions", "deals", "approvals", "quotes", "vendors", "contracts", "survey"],
+  finance_head: ["home", "requisitions", "deals", "approvals", "quotes", "vendors", "audit", "contracts", "survey"],
+  stores: ["home", "deals", "approvals", "survey"],
+  accounts_payable: ["home", "deals", "approvals", "survey"],
 };
+export const MANAGERS = ["sales_manager", "finance_head"]; // they also decide on borderline deals (the older approval step)
+export const PAYMENT_ROLES = ["salesperson", "sales_manager", "accounts_receivable"];
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

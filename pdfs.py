@@ -1,10 +1,12 @@
-"""A4: a quotation PDF for the buyer and a deal-summary PDF for the seller, from the agreed deal. Every figure comes from tools.py.
+"""A4: the documents of an agreed deal. Every figure comes from tools.py.
 
-  quotation      what the customer may see: the item, quantity, list price, discount, net price, total, advance and balance, payment period
-  deal summary   the seller's internal record: the same terms plus margin, profit, the cost of waiting for payment, health, approval,
-                 the explanation and the fairness band. It is marked confidential and only seller-side pages offer it.
+  quotation       what the customer may see: the item, quantity, list price, discount, net price, total, advance and balance, payment period
+  deal summary    the seller's internal record: the same terms plus margin, profit, the cost of waiting for payment, health, approval,
+                  the explanation and the fairness band. It is marked confidential and only seller-side pages offer it.
+  purchase order  the buyer's order to the seller once both companies have signed off (authority.py)
+  tax invoice     the seller's GST invoice, issued by Accounts Receivable: CGST 9% + SGST 9% for a supply inside Karnataka
 
-Taxes are not added: the project's money maths works before GST, and the quotation says so.
+The negotiation's money maths works before GST; only the tax invoice adds it. The selling company is fictional (company.py).
 """
 import io
 from datetime import date
@@ -15,6 +17,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+import company
 import tools
 from rules import SellerPolicy
 from scenarios import Scenario
@@ -74,7 +77,7 @@ def _terms(offer: Offer, s: Scenario) -> list:
             _table(money, [120 * mm, 54 * mm], header=False)]
 
 
-def quotation_pdf(deal_id: int, offer: Offer, s: Scenario, seller: str = "DealBridge Hardware", on: date | None = None, valid_days: int = 15) -> bytes:
+def quotation_pdf(deal_id: int, offer: Offer, s: Scenario, seller: str = company.SELLER["name"], on: date | None = None, valid_days: int = 15) -> bytes:
     """The quotation the buyer may see. No cost, margin or anything else private to the seller is on it."""
     st = getSampleStyleSheet()
     on = on or date.today()
@@ -110,3 +113,105 @@ def deal_summary_pdf(deal_id: int, offer: Offer, s: Scenario, approval: Approval
     if explanation:
         flow += [Spacer(1, 4 * mm), Paragraph("<b>Explain this deal:</b> " + explanation.replace("\n", "<br/>"), st["Normal"])]
     return _doc(f"Deal summary {deal_id}", flow)
+
+
+# ------------------------------------------------------------------ after the sign-offs: the purchase order and the tax invoice
+
+_ONES = ("", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen",
+         "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen")
+_TENS = ("", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety")
+
+
+def _below_100(n: int) -> str:
+    return _ONES[n] if n < 20 else (_TENS[n // 10] + (" " + _ONES[n % 10] if n % 10 else ""))
+
+
+def _below_1000(n: int) -> str:
+    head = f"{_ONES[n // 100]} Hundred" if n >= 100 else ""
+    tail = _below_100(n % 100)
+    return " ".join(p for p in (head, tail) if p)
+
+
+def amount_in_words(x: float) -> str:
+    """Rupees in words the Indian way (crore, lakh, thousand), as printed on an Indian invoice."""
+    n = int(round(x))
+    if n == 0:
+        return "Rupees Zero Only"
+    parts = []
+    for size, name in ((10_000_000, "Crore"), (100_000, "Lakh"), (1000, "Thousand")):
+        if n >= size:
+            parts.append(f"{_below_1000(n // size) if size == 10_000_000 else _below_100(n // size)} {name}")
+            n %= size
+    if n:
+        parts.append(_below_1000(n))
+    return "Rupees " + " ".join(parts) + " Only"
+
+
+def _parties(left: tuple[str, str], right: tuple[str, str]) -> Table:
+    st = getSampleStyleSheet()
+    t = Table([[Paragraph(f"<b>{left[0]}</b><br/>{left[1]}", st["Normal"]), Paragraph(f"<b>{right[0]}</b><br/>{right[1]}", st["Normal"])]],
+              colWidths=[87 * mm, 87 * mm])
+    t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#C5D2CD")), ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C5D2CD")),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"), ("BACKGROUND", (0, 0), (-1, -1), LIGHT)]))
+    return t
+
+
+def _seller_block() -> str:
+    c = company.SELLER
+    return f"{c['name']}<br/>{c['address']}<br/>GSTIN {c['gstin']}<br/>{c['email']}"
+
+
+def _fiction(st) -> Paragraph:
+    return Paragraph(f"<font size='7' color='#6B7B75'>{company.FICTION_NOTE}</font>", st["Normal"])
+
+
+def purchase_order_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on: date, buyer_city: str = "", requisition: str = "") -> bytes:
+    """The buyer's order to the seller at the negotiated terms, issued after both companies' sign-offs. Prices are before GST."""
+    st = getSampleStyleSheet()
+    refs = f"Negotiation: deal {deal_id}. Quotation: Q-{deal_id}." + (f" Requisition: {requisition}." if requisition else "")
+    flow = [Paragraph(f"<font color='#0F3D33'><b>Purchase Order {number}</b></font>", st["Title"]),
+            Paragraph(f"Date: {on:%d %b %Y}. {refs}", st["Normal"]), Spacer(1, 4 * mm),
+            _parties(("Buyer", f"{s.customer_name}<br/>{company.buyer_address(buyer_city)}"), ("Supplier", _seller_block())),
+            Spacer(1, 5 * mm)]
+    flow += _terms(offer, s)
+    terms = ["Delivery: within 15 days of this order, to the buyer's address, with a delivery challan.",
+             f"Payment: {offer.advance_percent:g}% advance against this order; the balance {offer.payment_days} days after the goods are "
+             "received and accepted (goods received note).",
+             "Invoice: a GST tax invoice quoting this order number. Payment follows a three-way match of this order, the goods received "
+             "note and the invoice.",
+             "GST is charged extra as applicable. Warranty as per the manufacturer."]
+    flow += [Spacer(1, 5 * mm), Paragraph("<b>Terms</b>", st["Normal"])] + [Paragraph(f"&bull; {t}", st["Normal"]) for t in terms]
+    flow += [Spacer(1, 10 * mm), Paragraph(f"For {s.customer_name}: authorised signatory (Procurement)", st["Normal"]), Spacer(1, 8 * mm), _fiction(st)]
+    return _doc(f"Purchase Order {number}", flow)
+
+
+def tax_invoice_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on: date, buyer_city: str = "", po_number: str = "") -> bytes:
+    """The seller's GST tax invoice: the goods at the agreed price, one-time fees, CGST 9% and SGST 9%, the advance and the balance."""
+    st = getSampleStyleSheet()
+    goods = tools.revenue(offer)
+    taxable = goods + s.one_time_fees
+    half = company.GST_PERCENT / 2
+    cgst = sgst = round(taxable * half / 100, 2)
+    total = taxable + cgst + sgst
+    advance = goods * offer.advance_percent / 100 * (1 + company.GST_PERCENT / 100)
+    rows = [["Description", "HSN", "Qty", "Rate", "Taxable value"],
+            [f"{s.product_name} ({offer.discount_percent:g}% discount)", company.HSN.get(s.product_name, "8471"), str(offer.qty),
+             rupees(tools.net_unit_price(offer)), rupees(goods)]]
+    if s.one_time_fees > 0:
+        rows.append(["Installation and delivery", "9987", "1", rupees(s.one_time_fees), rupees(s.one_time_fees)])
+    if offer.freebies_cost > 0:
+        rows.append([f"Free extras (worth {rupees(offer.freebies_cost)}), no charge", "", "", "", rupees(0)])
+    money = [["Taxable value", rupees(taxable)], [f"CGST {half:g}%", rupees(cgst)], [f"SGST {half:g}%", rupees(sgst)],
+             ["Invoice total", rupees(total)], [f"Less advance received ({offer.advance_percent:g}% of the goods, with GST)", rupees(advance)],
+             [f"Balance payable within {offer.payment_days} days", rupees(total - advance)]]
+    flow = [Paragraph(f"<font color='#0F3D33'><b>Tax Invoice {number}</b></font>", st["Title"]),
+            Paragraph(f"Date: {on:%d %b %Y}. Your order: {po_number or '-'}. Place of supply: Karnataka (29). Reverse charge: no.", st["Normal"]),
+            Spacer(1, 4 * mm),
+            _parties(("Supplier", _seller_block()), ("Bill to", f"{s.customer_name}<br/>{company.buyer_address(buyer_city)}")), Spacer(1, 5 * mm),
+            _table(rows, [70 * mm, 16 * mm, 14 * mm, 34 * mm, 40 * mm]), Spacer(1, 4 * mm),
+            _table(money, [120 * mm, 54 * mm], header=False), Spacer(1, 3 * mm),
+            Paragraph(f"<b>Amount in words:</b> {amount_in_words(total)}", st["Normal"]), Spacer(1, 3 * mm),
+            Paragraph(f"<b>Pay to:</b> {company.SELLER['bank']}. Delayed payment carries interest as agreed in the contract.", st["Normal"]),
+            Spacer(1, 10 * mm), Paragraph(f"For {company.SELLER['name']}: authorised signatory (Accounts)", st["Normal"]), Spacer(1, 8 * mm),
+            _fiction(st)]
+    return _doc(f"Tax Invoice {number}", flow)

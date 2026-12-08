@@ -35,6 +35,7 @@ if __name__ == "__main__":
     os.chdir(HERE)
     sys.path.insert(0, str(HERE))
     os.environ.setdefault("LLM_USAGE_FILE", "runs/llm_usage.json")  # today's calls and tokens, shown on the website
+    os.environ.setdefault("DEALBRIDGE_WORKFLOW", "1")  # the companies' paperwork: sign-offs by authority, orders, invoice, payment
     if "--live" not in sys.argv:
         for key, value in DEMO_SETTINGS.items():
             os.environ.setdefault(key, value)  # a value already set (for example in the shell) wins

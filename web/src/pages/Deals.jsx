@@ -42,10 +42,11 @@ function DealCard({ d }) {
   );
 }
 
-function NewRequest({ open, onClose }) {
+function NewRequest({ open, onClose, reqId }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [meta, setMeta] = useState(null);
+  const [req, setReq] = useState(null); // the approved requisition this request comes from, if any
   const [f, setF] = useState({ customer_id: "", product_id: "", qty: 10, budget: "", one_time_fees: 0, mode: "ai" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,6 +58,14 @@ function NewRequest({ open, onClose }) {
       setF((x) => ({ ...x, customer_id: m.customers[0]?.id, product_id: laptop?.id, budget: Math.round(laptop.list_price * 10 * 0.9) }));
     });
   }, [open]);
+  useEffect(() => {
+    if (!open || !reqId || !meta) { setReq(null); return; }
+    api("/api/requisitions").then((rows) => {
+      const r = rows.find((x) => x.requisition_id === +reqId && x.status === "approved");
+      setReq(r || null);
+      if (r) setF((x) => ({ ...x, customer_id: r.customer_id, product_id: r.product_id, qty: r.qty, budget: r.budget }));
+    }).catch(() => setReq(null));
+  }, [open, reqId, meta]);
   const product = meta?.products.find((p) => p.id === +f.product_id);
   const listValue = product ? product.list_price * (+f.qty || 0) : 0;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -64,7 +73,7 @@ function NewRequest({ open, onClose }) {
   const send = async (e) => {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await api("/api/deals", { method: "POST", body: { ...f, customer_id: +f.customer_id, product_id: +f.product_id, qty: +f.qty, budget: +f.budget, one_time_fees: +f.one_time_fees || 0 } });
+      const r = await api("/api/deals", { method: "POST", body: { ...f, customer_id: +f.customer_id, product_id: +f.product_id, qty: +f.qty, budget: +f.budget, one_time_fees: +f.one_time_fees || 0, requisition_id: req ? req.requisition_id : null } });
       toast(`Request sent. Deal ${r.id} is open.`);
       navigate(`/app/deals/${r.id}`);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -74,10 +83,11 @@ function NewRequest({ open, onClose }) {
     <Modal open={open} onClose={onClose} title="New purchase request" wide>
       {!meta ? <div className="skeleton h-64" /> : (
         <form onSubmit={send} className="grid gap-5 md:grid-cols-2">
-          <Field label="Your company (the buyer)"><select className="input" value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.city}</option>)}</select></Field>
-          <Field label="What you want to buy"><select className="input" value={f.product_id} onChange={set("product_id")}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name} (list {rupees(p.list_price)})</option>)}</select></Field>
-          <Field label="Quantity"><input className="input" type="number" min="1" max="1000" value={f.qty} onChange={set("qty")} /></Field>
-          <Field label="Your budget in rupees" hint={`Private: the seller never sees it. At list price this order is ${rupees(listValue)}.`}><input className="input" type="number" min="1" value={f.budget} onChange={set("budget")} /></Field>
+          {req && <div className="rounded-xl bg-pine-50 px-4 py-3 text-sm text-pine-800 md:col-span-2">From requisition <b>{req.number}</b> ({req.department}), approved by {req.approvals.map((a) => a.by || a.label).join(" and ")}. Its company, item, quantity and budget are used.</div>}
+          <Field label="Your company (the buyer)"><select className="input" disabled={!!req} value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.city}</option>)}</select></Field>
+          <Field label="What you want to buy"><select className="input" disabled={!!req} value={f.product_id} onChange={set("product_id")}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name} (list {rupees(p.list_price)})</option>)}</select></Field>
+          <Field label="Quantity"><input className="input" type="number" min="1" max="1000" disabled={!!req} value={f.qty} onChange={set("qty")} /></Field>
+          <Field label="Your budget in rupees" hint={`Private: the seller never sees it. At list price this order is ${rupees(listValue)}.`}><input className="input" type="number" min="1" disabled={!!req} value={f.budget} onChange={set("budget")} /></Field>
           <Field label="One-time fees you expect (optional)" hint="Installation, delivery and similar, counted in the total cost."><input className="input" type="number" min="0" value={f.one_time_fees} onChange={set("one_time_fees")} /></Field>
           <div>
             <span className="label">Who negotiates for you</span>
@@ -150,7 +160,7 @@ export default function Deals() {
           );
         })}
       </div>
-      <NewRequest open={params.get("new") === "1" && canStart} onClose={() => setParams({})} />
+      <NewRequest open={params.get("new") === "1" && canStart} reqId={params.get("req")} onClose={() => setParams({})} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ side only ever receives its own private figures (Engine.view_for). A login is ke
 import dataclasses
 import math
 import os
+import re
 import secrets
 import socket
 import time
@@ -23,6 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 import auditlog
 import auth
+import authority
 import contracts
 import customer_card
 import dashboard
@@ -39,6 +41,7 @@ import pdfs
 import phone
 import quotes
 import reminders
+import requisitions
 import scoring
 import strategy
 import survey
@@ -46,7 +49,7 @@ import whatif
 from insights import Insights
 from rag import PolicyIndex, make_embedder
 from scenarios import make_multi_scenario
-from session import Engine, Store, incoming_offer, waiting_for
+from session import APPROVED, Engine, Store, incoming_offer, waiting_for
 from tools import Offer
 
 HERE = Path(__file__).parent
@@ -54,15 +57,26 @@ WEB = HERE / "web" / "dist"
 SAMPLES = HERE / "data" / "samples"
 COOKIE = "dealbridge_session"
 SESSION_HOURS = 12
+# On the internet (the Hugging Face Space, DEALBRIDGE_PUBLIC=1) the site is served over HTTPS and also shown inside the Space's own page,
+# in a frame from another site, where a plain SameSite=Lax cookie is not sent: the login cookie is then marked for that (partitioned,
+# so it stays tied to the page it was made on). On the laptop it stays a plain first-party cookie.
+PUBLIC = os.getenv("DEALBRIDGE_PUBLIC", "0") == "1"
+PUBLIC_FLAGS = "Path=/; SameSite=None; Secure; Partitioned"  # written by hand: Starlette writes Partitioned only on Python 3.14+
 STATUS_TEXT = {
     "open": "In progress", "accepted": "Agreed", "walked_away": "A side walked away", "max_rounds": "No deal (round limit)",
     "stalled": "No deal (neither side moved)", "approved_automatically": "Agreed and approved automatically",
     "approved_by_manager": "Agreed and approved by a manager", "waiting_for_manager": "Agreed, waiting for a manager",
-    "rejected_by_manager": "Agreed, but rejected by a manager",
+    "rejected_by_manager": "Agreed, but rejected by a manager", "waiting_for_signoffs": "Agreed, waiting for sign-offs",
+    "approved_after_signoffs": "Agreed and signed off", "rejected_in_signoff": "Agreed, but refused at sign-off",
 }
 AUDIT_TEXT = {"blocked_ai_move": "AI move blocked", "fallback_used": "Safe fallback used", "blocked_human_move": "Typed move refused",
-              "permission_denied": "Permission denied", "manager_decision": "Manager decision", "login_failed": "Failed login"}
-SELLER_ROLES, BUYER_ROLES = ("salesperson", "sales_manager"), ("procurement_officer", "finance_head")
+              "permission_denied": "Permission denied", "manager_decision": "Manager decision", "login_failed": "Failed login",
+              "signoff_decision": "Sign-off", "fulfilment_step": "Order step", "requisition": "Requisition"}
+SELLER_ROLES, BUYER_ROLES = auth.SELLER_STAFF, auth.BUYER_STAFF  # everyone in a company may see that company's own figures
+PURCHASING_ROLES = ("procurement_officer", "purchase_manager", "finance_head")  # read vendor quotations, compare vendors
+PAYMENT_ROLES = ("salesperson", "sales_manager", "accounts_receivable")  # record that the customer paid
+DASHBOARD_ROLES = ("sales_manager", "director", "credit_controller", "accounts_receivable")
+AUDIT_ROLES = ("sales_manager", "finance_head", "director")
 NEGOTIATORS = {"seller": "salesperson", "buyer": "procurement_officer"}
 
 app = FastAPI(title="DealBridge", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -80,9 +94,20 @@ def store(path: str) -> Store:
     con = db.init_db(path)
     if con.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 0:
         db.load_seed(con, "data")
-    auth.seed_demo_users(con, os.path.join(os.path.dirname(os.path.abspath(path)), "demo_users.txt"))
+    out = os.path.join(os.path.dirname(os.path.abspath(path)), "demo_users.txt")
+    auth.seed_demo_users(con, out)
+    auth.add_missing_demo_users(con, out)  # a database made before the eight new roles gets their people too
     con.close()
     return Store(path)
+
+
+def demo_today() -> date:
+    """Today on the demo clock (reminders.py), so the paperwork and the reminders agree on the date."""
+    con = db.connect(db_path())
+    try:
+        return reminders.today(con)
+    finally:
+        con.close()
 
 
 @lru_cache(maxsize=4)
@@ -97,7 +122,8 @@ def engine(path: str) -> Engine:
                   explain_llm=llm.text_caller(os.getenv("GROQ_MODEL_EXPLAIN") or None),
                   use_llm_explanations=os.getenv("DEALBRIDGE_LLM_EXPLANATIONS", "1") == "1",
                   memory=memory.NegotiationMemory(memory.load_history("data")), brain=brain,
-                  max_retries=1 if demo_mode() else 2)  # the demo: one rewrite per refused message, then the safe fallback
+                  max_retries=1 if demo_mode() else 2,  # the demo: one rewrite per refused message, then the safe fallback
+                  workflow=os.getenv("DEALBRIDGE_WORKFLOW", "0") == "1", clock=demo_today)
 
 
 def demo_mode() -> bool:
@@ -157,7 +183,10 @@ def user_out(u) -> dict:
 def start_session(response: Response, u) -> dict:
     token = secrets.token_urlsafe(32)
     SESSIONS[token] = {"user": user_out(u), "until": time.time() + SESSION_HOURS * 3600}
-    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=SESSION_HOURS * 3600)
+    if PUBLIC:
+        response.headers.append("set-cookie", f"{COOKIE}={token}; HttpOnly; Max-Age={SESSION_HOURS * 3600}; {PUBLIC_FLAGS}")
+    else:
+        response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=SESSION_HOURS * 3600)
     return SESSIONS[token]["user"]
 
 
@@ -212,7 +241,10 @@ def demo_users() -> list:
 @app.post("/api/logout")
 def logout(response: Response, dealbridge_session: str | None = Cookie(default=None)) -> dict:
     SESSIONS.pop(dealbridge_session or "", None)
-    response.delete_cookie(COOKIE)
+    if PUBLIC:
+        response.headers.append("set-cookie", f'{COOKIE}=""; HttpOnly; Max-Age=0; {PUBLIC_FLAGS}')
+    else:
+        response.delete_cookie(COOKIE)
     return {"ok": True}
 
 
@@ -238,7 +270,7 @@ def meta(user: dict = Depends(current_user)) -> dict:
     vendors = pd.read_csv(HERE / "data" / "vendors.csv")
     return clean({"customers": customers, "products": products,
                   "vendors": [{"name": v["name"], "risk": v["risk_level"]} for _, v in vendors.iterrows()],
-                  "samples": {"quotes": sorted(p.name for p in (SAMPLES / "quotes").glob("*") if p.suffix in (".pdf", ".jpg")),
+                  "samples": {"quotes": sample_quotes(),
                               "contracts": sorted(p.name for p in (SAMPLES / "contracts").glob("*.txt"))},
                   "brain": os.getenv("DEALBRIDGE_BRAIN", "human")})
 
@@ -254,11 +286,27 @@ def lane(s, side: str, role: str) -> str:
         if who and who[0] == "manager":
             return "approval"
         return "negotiating"
-    if s.status == "waiting_for_manager":
+    if s.status in ("waiting_for_manager", "waiting_for_signoffs"):
         return "approval"
-    if s.outcome == "accepted" and s.status in ("approved_automatically", "approved_by_manager"):
+    if s.outcome == "accepted" and s.status in APPROVED:
         return "won"
     return "closed"
+
+
+def workflow_out(s, v: dict, role: str) -> dict:
+    """The paperwork part of a deal for this person: their company's sign-offs, and the order-to-cash steps with what they may do."""
+    chain = [{**step, "label": auth.ROLE_LABEL[step["role"]]} for step in v["signoffs"]]
+    nxt = authority.next_signoff(v["signoffs"])
+    done = v["fulfilment"]
+    steps = []
+    if s.status in APPROVED:
+        for st in authority.STEPS:
+            ready = st.key not in done and all(n in done for n in st.needs)
+            steps.append({"key": st.key, "label": st.label, "side": st.side, "role": st.role, "role_label": auth.ROLE_LABEL.get(st.role, "System"),
+                          "done": done.get(st.key), "ready": ready, "mine": bool(ready and st.role == role)})
+    return {"workflow": v["workflow"], "signoffs": chain, "requisition": v["requisition"], "fulfilment": steps,
+            "can_signoff": bool(v["workflow"] and s.status == "waiting_for_signoffs" and nxt and nxt["role"] == role),
+            "paid": "payment_received" in done}
 
 
 def turn_out(t: dict, side: str) -> dict:
@@ -306,9 +354,10 @@ def deal_out(s, user: dict, lang: str = "en") -> dict:
         out["incoming"], out["suggestion"] = None, dataclasses.asdict(best) if best else None
     out["chart"] = [{"round": t["round"], "side": t["side"], "discount": t["offer"]["discount_percent"], "advance": t["offer"]["advance_percent"],
                      "days": t["offer"]["payment_days"]} for t in v["turns"] if t.get("offer")]
+    out.update(workflow_out(s, v, role))
     if v["outcome"] == "open":
         out["phase"] = "negotiate"
-    elif v["status"] == "waiting_for_manager":
+    elif v["status"] in ("waiting_for_manager", "waiting_for_signoffs"):
         out["phase"] = "approve"
     else:
         out["phase"] = "close"
@@ -342,13 +391,33 @@ def deals(user: dict = Depends(current_user)) -> list:
 
 @app.post("/api/deals")
 def new_deal(user: dict = Depends(current_user), customer_id: int = Body(...), product_id: int = Body(...), qty: int = Body(...),
-             budget: float = Body(...), mode: str = Body("ai"), one_time_fees: float = Body(0.0)) -> dict:
+             budget: float = Body(...), mode: str = Body("ai"), one_time_fees: float = Body(0.0), requisition_id: int | None = Body(None)) -> dict:
+    """A purchase request to the seller. From an approved requisition, its company, item, quantity and budget are used."""
     need(user, ("procurement_officer",), "send a purchase request")
+    req = None
+    if requisition_id:
+        con = db.connect(db_path())
+        try:
+            r = requisitions.get(con, int(requisition_id))
+        except KeyError as err:
+            raise HTTPException(404, str(err).strip("'\""))
+        finally:
+            con.close()
+        if r["status"] != "approved":
+            raise HTTPException(400, f"Requisition {r['number']} is {r['status']}; only an approved one can become a purchase request.")
+        customer_id, product_id, qty, budget = r["customer_id"], r["product_id"], r["qty"], r["budget"]
+        req = {"id": r["requisition_id"], "number": r["number"]}
     try:
         deal_id = engine(db_path()).new_deal(customer_id, product_id, int(qty), float(budget), buyer_mode="human" if mode == "human" else "ai",
-                                             created_by=user["username"], one_time_fees=float(one_time_fees))
+                                             created_by=user["username"], one_time_fees=float(one_time_fees), requisition=req)
     except ValueError as err:
         raise HTTPException(400, str(err))
+    if req:
+        con = db.connect(db_path())
+        try:
+            requisitions.mark_ordered(con, req["id"], deal_id)
+        finally:
+            con.close()
     return {"id": deal_id}
 
 
@@ -395,6 +464,67 @@ def decide(deal_id: int, user: dict = Depends(current_user), approve: bool = Bod
     except PermissionError as err:
         raise HTTPException(403, str(err))
     return {"ok": ok, "deal": deal_out(load_deal(deal_id), user)}
+
+
+@app.post("/api/deals/{deal_id}/signoff")
+def signoff(deal_id: int, user: dict = Depends(current_user), approve: bool = Body(...), note: str = Body("")) -> dict:
+    """The next person in this company's sign-off chain approves or refuses the agreed deal (authority.py)."""
+    try:
+        ok = engine(db_path()).signoff(deal_id, user["role"], approve, by=user["name"], note=note)
+    except PermissionError as err:
+        raise HTTPException(403, str(err))
+    return {"ok": ok, "deal": deal_out(load_deal(deal_id), user)}
+
+
+@app.post("/api/deals/{deal_id}/fulfil")
+def fulfil(deal_id: int, user: dict = Depends(current_user), step: str = Body(...), note: str = Body("")) -> dict:
+    """One step after the deal is signed off: the tax invoice, the goods received, the payment released or received."""
+    try:
+        entry = engine(db_path()).fulfil(deal_id, user["role"], step, by=user["name"], note=note)
+    except PermissionError as err:
+        raise HTTPException(403, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if step == "payment_received":  # the money is in: the deal's payment is recorded and the reminders stop
+        con = db.connect(db_path())
+        try:
+            reminders.record_payment(con, deal_id, user["role"], reminders.today(con))
+        except (KeyError, ValueError):
+            pass  # already recorded from the reminders list
+        finally:
+            con.close()
+    return {"ok": True, "entry": entry, "deal": deal_out(load_deal(deal_id), user)}
+
+
+def _buyer_city(deal_id: int) -> str:
+    con = db.connect(db_path())
+    try:
+        row = con.execute("SELECT c.city FROM deals d JOIN customers c USING (customer_id) WHERE d.deal_id = ?", (deal_id,)).fetchone()
+    finally:
+        con.close()
+    return row["city"] if row else ""
+
+
+@app.get("/api/deals/{deal_id}/purchase_order.pdf")
+def purchase_order_pdf(deal_id: int, user: dict = Depends(current_user)):
+    s = load_deal(deal_id)
+    po = s.fulfilment.get("purchase_order")
+    if s.final_offer is None or not po:
+        raise HTTPException(400, "There is no purchase order yet: it is issued once both companies have signed off.")
+    return Response(pdfs.purchase_order_pdf(deal_id, s.final_offer, s.scenario, po["number"], date.fromisoformat(po["at"]),
+                                            _buyer_city(deal_id), (s.requisition or {}).get("number", "")),
+                    media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="purchase_order_{deal_id}.pdf"'})
+
+
+@app.get("/api/deals/{deal_id}/invoice.pdf")
+def invoice_pdf(deal_id: int, user: dict = Depends(current_user)):
+    s = load_deal(deal_id)
+    inv, po = s.fulfilment.get("invoice"), s.fulfilment.get("purchase_order")
+    if s.final_offer is None or not inv:
+        raise HTTPException(400, "There is no tax invoice yet: Accounts Receivable issues it after the sales order.")
+    return Response(pdfs.tax_invoice_pdf(deal_id, s.final_offer, s.scenario, inv["number"], date.fromisoformat(inv["at"]),
+                                         _buyer_city(deal_id), po["number"] if po else ""),
+                    media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="tax_invoice_{deal_id}.pdf"'})
 
 
 @app.get("/api/deals/{deal_id}/quotation.pdf")
@@ -475,9 +605,99 @@ def approvals(user: dict = Depends(current_user), lang: str = "en") -> list:
     return out
 
 
+@app.get("/api/tasks")
+def tasks(user: dict = Depends(current_user)) -> list:
+    """What this person has to do now: a manager's decision, a sign-off, an order step, or a requisition to approve or order."""
+    role, side = user["role"], user["side"]
+    out = []
+    st_ = store(db_path())
+    for deal_id in st_.list_ids():
+        s = st_.load(deal_id)
+        sc = s.scenario
+        title = f"Deal {deal_id}: {sc.qty} x {sc.product_name}, {sc.customer_name}"
+        if role == auth.MANAGER_FOR_SIDE[side] and ((s.pending and s.pending["side"] == side) or
+                                                     (s.outcome == "accepted" and s.decisions.get(side, False) is None)):
+            out.append({"kind": "manager", "deal_id": deal_id, "title": title, "what": "Decide on a borderline deal"})
+        if not s.workflow or s.outcome != "accepted":
+            continue
+        nxt = authority.next_signoff(s.signoffs.get(side, [])) if s.status == "waiting_for_signoffs" else None
+        if nxt and nxt["role"] == role:
+            out.append({"kind": "signoff", "deal_id": deal_id, "title": title, "what": "Sign off the agreed deal", "detail": nxt["reason"],
+                        "rule": nxt["rule"]})
+        if s.status in APPROVED:
+            for st in authority.steps_ready(s.fulfilment):
+                if st.role == role:
+                    out.append({"kind": "fulfil", "deal_id": deal_id, "title": title, "what": st.label, "step": st.key})
+    if side == "buyer":
+        con = db.connect(db_path())
+        try:
+            for r in requisitions.list_all(con):
+                head = f"{r['number']}: {r['qty']} x {r['product']} for {r['department']}"
+                if r["status"] == "waiting" and r["waiting_for"] == role:
+                    out.append({"kind": "requisition", "requisition_id": r["requisition_id"], "title": head, "what": "Approve the requisition",
+                                "detail": r["justification"]})
+                elif r["status"] == "approved" and role == "procurement_officer":
+                    out.append({"kind": "order", "requisition_id": r["requisition_id"], "title": head, "what": "Send the purchase request"})
+        finally:
+            con.close()
+    return clean(out)
+
+
+@app.get("/api/requisitions")
+def requisitions_list(user: dict = Depends(current_user)) -> list:
+    need(user, BUYER_ROLES, "see the purchase requisitions")
+    con = db.connect(db_path())
+    try:
+        rows = requisitions.list_all(con)
+    finally:
+        con.close()
+    for r in rows:
+        r["waiting_for_label"] = auth.ROLE_LABEL.get(r["waiting_for"], "") if r["waiting_for"] else ""
+        r["can_decide"] = r["waiting_for"] == user["role"]
+        r["can_order"] = r["status"] == "approved" and user["role"] == "procurement_officer"
+        for a in r["approvals"]:
+            a["label"] = auth.ROLE_LABEL[a["role"]]
+    return clean(rows)
+
+
+@app.post("/api/requisitions")
+def requisition_new(user: dict = Depends(current_user), department: str = Body(...), customer_id: int = Body(...), product_id: int = Body(...),
+                    qty: int = Body(...), budget: float = Body(...), justification: str = Body(...), need_by: str = Body("")) -> dict:
+    need(user, ("requester",), "raise a purchase requisition")
+    con = db.connect(db_path())
+    try:
+        rid = requisitions.create(con, user["username"], department, int(customer_id), int(product_id), int(qty), float(budget),
+                                  justification, need_by, reminders.today(con))
+        number = requisitions.get(con, rid)["number"]
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    auditlog.record(db_path(), "requisition", user["role"], None, {"requisition": number, "action": "raised", "budget": float(budget)})
+    return {"id": rid, "number": number}
+
+
+@app.post("/api/requisitions/{requisition_id}/decide")
+def requisition_decide(requisition_id: int, user: dict = Depends(current_user), approve: bool = Body(...), note: str = Body("")) -> dict:
+    need(user, ("purchase_manager", "finance_head"), "approve purchase requisitions")
+    con = db.connect(db_path())
+    try:
+        r = requisitions.decide(con, requisition_id, user["role"], approve, user["name"], note, reminders.today(con))
+    except KeyError as err:
+        raise HTTPException(404, str(err).strip("'\""))
+    except PermissionError as err:
+        raise HTTPException(403, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    auditlog.record(db_path(), "requisition", user["role"], None, {"requisition": r["number"], "action": "approved" if approve else "rejected"})
+    return clean(r)
+
+
 @app.get("/api/dashboard")
 def dashboard_view(user: dict = Depends(current_user)) -> dict:
-    need(user, ("sales_manager",), "see the sales dashboard")
+    need(user, DASHBOARD_ROLES, "see the sales dashboard")
     con = db.connect(db_path())
     try:
         k, monthly, pending = dashboard.kpis(con), dashboard.monthly_outcomes(con), dashboard.pending_payments(con)
@@ -500,7 +720,7 @@ def dashboard_view(user: dict = Depends(current_user)) -> dict:
 
 @app.get("/api/audit")
 def audit(user: dict = Depends(current_user), event: str | None = None) -> dict:
-    need(user, ("sales_manager", "finance_head"), "read the audit log")
+    need(user, AUDIT_ROLES, "read the audit log")
     return clean({"labels": AUDIT_TEXT, "counts": auditlog.counts(db_path()), "rows": auditlog.recent(db_path(), 200, event)})
 
 
@@ -519,6 +739,7 @@ def digest_view(user: dict = Depends(current_user)) -> dict:
         con.close()
     d = digest.build(db_path(), user["role"], as_of)
     return clean({"as_of": as_of, "offset": offset, "digest": d, "text": digest.to_text(d, user["name"]), "telegram_linked": bool(chats),
+                  "telegram_bot": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),  # the bot (bot.py) runs where its token is
                   "waiting_payments": waiting.to_dict("records") if waiting is not None and not waiting.empty else []})
 
 
@@ -537,7 +758,7 @@ def move_clock(user: dict = Depends(current_user), days: int = Body(..., embed=T
 
 @app.post("/api/payments/{deal_id}/paid")
 def paid(deal_id: int, user: dict = Depends(current_user)) -> dict:
-    need(user, SELLER_ROLES, "record a payment")
+    need(user, PAYMENT_ROLES, "record a payment")
     con = db.connect(db_path())
     try:
         late = reminders.record_payment(con, deal_id, user["role"], reminders.today(con))
@@ -560,36 +781,97 @@ def telegram_code(user: dict = Depends(current_user)) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the buyer's tools
 
-def quote_out(name: str, reading, q, budget: float | None) -> dict:
-    return {"name": name, "vendor": q.vendor, "method": reading.method, "confidence": reading.confidence, "seconds": reading.seconds,
+QUOTE_SAMPLE_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg"}
+MAX_QUOTES = 10  # quotations read at once
+MAX_QUOTE_BYTES = 15 * 1024 * 1024  # one quotation file
+
+
+def sample_quotes() -> list[str]:
+    """The sample quotations the Quotations page offers, by file name."""
+    return sorted(p.name for p in (SAMPLES / "quotes").glob("*") if p.suffix in QUOTE_SAMPLE_TYPES)
+
+
+async def chosen_quotes(files: list[UploadFile], samples: str, order: str) -> list[dict]:
+    """The quotations the person chose: each exactly once, in the order chosen. order lists "file" or "sample" for each one (the
+    next uploaded file, or the next sample name); without it the uploads come first. A sample is looked up by its exact name and
+    never takes the place of an uploaded file with the same name, and a name that is not a sample is refused, not skipped."""
+    offered = set(sample_quotes())
+    picked = [n.strip() for n in samples.split(",") if n.strip()]
+    for name in picked:
+        if name not in offered:
+            raise HTTPException(400, f"There is no sample quotation called {name}.")
+    if len(set(picked)) < len(picked):
+        raise HTTPException(400, "A sample quotation was chosen twice. Choose each one once.")
+    steps = [t.strip() for t in order.split(",") if t.strip()] if order.strip() else ["file"] * len(files) + ["sample"] * len(picked)
+    if set(steps) - {"file", "sample"} or steps.count("file") != len(files) or steps.count("sample") != len(picked):
+        raise HTTPException(400, "The chosen quotations did not arrive as they were chosen. Choose them again.")
+    if not steps:
+        raise HTTPException(400, "Choose at least one quotation to read.")
+    if len(steps) > MAX_QUOTES:
+        raise HTTPException(400, f"Read at most {MAX_QUOTES} quotations at a time.")
+    uploads, names, taken, chosen = iter(files), iter(picked), set(), []
+    for position, step in enumerate(steps, 1):
+        if step == "file":
+            upload = next(uploads)
+            sent = (upload.filename or "").replace("%22", '"').replace("%0D", "").replace("%0A", "")  # how a browser sends " (and line breaks) in a file name
+            original = re.split(r"[\\/]", sent)[-1].strip() or f"quotation {position}"
+            data = await upload.read()
+            if len(data) > MAX_QUOTE_BYTES:
+                raise HTTPException(400, f"{original} is larger than {MAX_QUOTE_BYTES // (1024 * 1024)} MB. Send a smaller file or a photo of each page.")
+        else:
+            original = next(names)
+            data = (SAMPLES / "quotes" / original).read_bytes()
+        chosen.append({"position": position, "name": quotes.unique_name(original, taken), "file": original, "source": step, "size": len(data), "data": data})
+    return chosen
+
+
+def quote_out(chosen: dict, reading, q, budget: float | None) -> dict:
+    unsure = [f'Check this line on the quotation itself, the picture was hard to read there: "{line}"' for line in reading.unsure]
+    return {"position": chosen["position"], "name": chosen["name"], "file": chosen["file"], "source": chosen["source"],
+            "vendor": q.vendor, "method": reading.method, "confidence": reading.confidence, "seconds": reading.seconds,
             "headline": q.stated_total or q.headline_total, "hidden": q.hidden_cost, "total": q.total_cost(),
             "within_budget": (q.total_cost() <= budget) if budget else None,
             "hidden_fees": [{"category": f.category, "amount": f.amount} for f in q.hidden_fees],
-            "fees": [{"category": f.category, "amount": f.amount, "recurring": f.recurring, "hidden": f.hidden, "why": f.why} for f in q.fees],
+            "fees": [{"category": f.category, "amount": f.amount, "recurring": f.recurring, "billing": f.billing, "hidden": f.hidden, "why": f.why} for f in q.fees],
             "items": [{"description": i.description, "qty": i.qty, "list_price": i.list_price, "net": i.net_amount} for i in q.items],
-            "discount": q.discount_percent, "advance": q.advance_percent, "payment_days": q.payment_days, "warnings": list(q.warnings),
-            "lines": list(reading.lines)}
+            "discount": q.discount_percent, "advance": q.advance_percent, "payment_days": q.payment_days,
+            "tax_percent": q.tax_percent, "tax_included": q.tax_included, "years": q.years,  # so the page can say a hidden total carries GST
+            "warnings": list(q.warnings) + unsure, "lines": list(reading.lines)}
 
 
 @app.post("/api/quotes/read")
 async def read_quotes(user: dict = Depends(current_user), files: list[UploadFile] = File(default=[]), samples: str = Form(""),
-                      budget: float = Form(0.0)) -> dict:
-    need(user, BUYER_ROLES, "read vendor quotations")
-    data = {f.filename: await f.read() for f in files}
-    for name in [n for n in samples.split(",") if n]:
-        p = SAMPLES / "quotes" / Path(name).name
-        if p.exists():
-            data[p.name] = p.read_bytes()
-    read, errors = {}, []
-    for name, raw in data.items():
+                      order: str = Form(""), budget: float = Form(0.0)) -> dict:
+    """Read exactly the quotations the person chose, each once and in the order chosen; every result carries its place in that
+    order and its file's name, so it can be matched to the document it came from."""
+    need(user, PURCHASING_ROLES, "read vendor quotations")
+    chosen = await chosen_quotes(files, samples, order)
+    out, read, errors = [], {}, []
+    for c in chosen:
         try:
-            reading = ocr.read_lines(raw, name=name)
-            read[name] = (reading, quotes.read_quote(reading.lines))
+            reading = ocr.read_lines(c["data"], name=c["file"])
+            q = quotes.read_quote(reading.lines)
         except Exception as err:
-            errors.append(f"{name}: {err}")
-    rows = quotes.compare({n: q for n, (_, q) in read.items()}, budget or None) if len(read) > 1 else []
-    return clean({"quotes": [quote_out(n, r, q, budget or None) for n, (r, q) in read.items()], "compare": rows,
+            errors.append(f"{c['name']}: {err}")
+            continue
+        read[c["name"]] = q
+        out.append(quote_out(c, reading, q, budget or None))
+    rows = quotes.compare(read, budget or None) if len(read) > 1 else []
+    place = {c["name"]: c["position"] for c in chosen}
+    for row in rows:
+        row["position"] = place[row["quote"]]
+    return clean({"chosen": [{k: c[k] for k in ("position", "name", "file", "source", "size")} for c in chosen], "quotes": out, "compare": rows,
                   "misleading": quotes.headline_misleads(rows) if rows else False, "errors": errors})
+
+
+@app.get("/api/quotes/samples/{name}")
+def sample_quote_file(name: str, user: dict = Depends(current_user)) -> FileResponse:
+    """A sample quotation itself, so the person can open the very document that was read."""
+    need(user, PURCHASING_ROLES, "read vendor quotations")
+    if name not in sample_quotes():
+        raise HTTPException(404, "There is no sample quotation by that name.")
+    path = SAMPLES / "quotes" / name
+    return FileResponse(path, media_type=QUOTE_SAMPLE_TYPES[path.suffix], filename=name, content_disposition_type="inline")
 
 
 @app.post("/api/contracts/check")
@@ -618,7 +900,7 @@ def no_model(prompt: str, system: str) -> dict:
 @app.post("/api/vendors/compare")
 def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(...), product_id: int = Body(...), qty: int = Body(...),
                     budget: float = Body(...), vendors: list[str] = Body(...), rounds: int = Body(5), rules_only: bool = Body(True)) -> dict:
-    need(user, BUYER_ROLES, "compare vendors")
+    need(user, PURCHASING_ROLES, "compare vendors")
     con = db.connect(db_path())
     try:
         c = con.execute("SELECT name, risk_level FROM customers WHERE customer_id = ?", (customer_id,)).fetchone()

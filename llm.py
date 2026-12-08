@@ -253,19 +253,23 @@ def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: 
 
 
 def _ask_one(provider: str, prompt: str, system: str, temperature: float, json_mode: bool, model: str | None) -> str:
+    cache_key, cache_path, counter = None, None, None
+    if reuse_on():
+        # the demo: the same request gets the words already written for it, whatever the temperature and whichever provider
+        # wrote them, so a negotiation rehearsed on Groq still plays when Groq's daily limit is spent and the local model stands in.
+        # It is looked up before the key is read, so a rehearsed deal also plays on a server that has no key.
+        cache_key = hashlib.sha256(json.dumps(["reuse", system, prompt, json_mode, temperature]).encode()).hexdigest()
+        cache_path, counter = _reuse_file(), "reused"
+        hit = _cache_get(cache_key, cache_path)
+        if hit is not None:
+            USAGE[counter] += 1
+            return hit
     base_url, key, model = _settings(model, provider)
     effort = os.getenv("LLM_REASONING_EFFORT", "low").strip() if model.startswith("openai/gpt-oss") else ""
 
-    cache_key, cache_path, counter = None, None, None
-    request = [provider, model, system, prompt, json_mode, effort]
-    if reuse_on():
-        # the demo: the same request gets the words already written for it, whatever the temperature and whichever provider
-        # wrote them, so a negotiation rehearsed on Groq still plays when Groq's daily limit is spent and the local model stands in
-        cache_key = hashlib.sha256(json.dumps(["reuse", system, prompt, json_mode, temperature]).encode()).hexdigest()
-        cache_path, counter = _reuse_file(), "reused"
-    elif temperature == 0 and os.getenv("LLM_CACHE", "0").lower() in TRUE:
+    if cache_key is None and temperature == 0 and os.getenv("LLM_CACHE", "0").lower() in TRUE:
+        request = [provider, model, system, prompt, json_mode, effort]
         cache_key, cache_path, counter = hashlib.sha256(json.dumps(request).encode()).hexdigest(), _cache_file(), "cache_hits"
-    if cache_key:
         hit = _cache_get(cache_key, cache_path)
         if hit is not None:
             USAGE[counter] += 1

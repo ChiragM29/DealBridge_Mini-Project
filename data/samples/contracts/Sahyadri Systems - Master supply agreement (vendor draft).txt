@@ -1,0 +1,34 @@
+MASTER SUPPLY AGREEMENT (VENDOR DRAFT 0.3, FOR REVIEW)
+
+1. Parties and Purpose
+This Master Supply Agreement is made between Sahyadri Systems Pvt. Ltd., Bengaluru (the "Supplier") and Deccan Tech, Mysuru (the "Customer") for the supply of IT hardware.
+
+2. Price
+The Supplier may revise the prices at any time at its sole discretion by notice to the Customer.
+
+3. Charges
+The Supplier may add delivery, packing, installation and other charges at actuals.
+
+4. Payment
+The Customer shall pay each invoice within 30 days of the invoice date.
+
+5. Term and Renewal
+This Agreement runs for 24 months and shall renew automatically for successive periods of 24 months unless the Customer gives 90 days' written notice before the end of the current term.
+
+6. Exclusivity
+The Customer shall buy all its requirements of IT hardware exclusively from the Supplier during the term.
+
+7. Termination
+Only the Supplier may terminate this Agreement, at any time and without cause.
+
+8. Warranty
+The goods are supplied as is, without any warranty.
+
+9. Liability
+The Customer's liability for any loss or damage under this Agreement is unlimited.
+
+10. Indemnity
+The Customer shall indemnify the Supplier against any and all claims of any kind.
+
+11. Governing Law
+This Agreement is governed by the laws of Singapore and the courts of Singapore have exclusive jurisdiction.

@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -329,6 +330,214 @@ def test_the_ocr_engine_can_be_chosen_and_a_missing_paddleocr_gives_a_clear_mess
 def test_the_product_name_keeps_its_own_numbers_and_comes_from_the_item_line():
     assert read_quote(TABLE).items[0].description == "CCTV camera kit 8 channel"
     assert read_quote(["V", "Wi-Fi 6 access point  6  10,500  63,000"]).items[0].description == "Wi-Fi 6 access point"
-    assert read_quote(["V", "Supply of Business laptop 14 inch, 12 Nos @ 60,000  7,20,000"]).items[0].description == "Supply of Business laptop 14 inch"
+    assert read_quote(["V", "Supply of Business laptop 14 inch, 12 Nos @ 60,000  7,20,000"]).items[0].description == "Business laptop 14 inch"
     plain = read_quote(["V", "Item: Projector 4000 lumen", "Quantity: 9", "Unit price: Rs 53,000", "Item: Carry case", "Quantity: 9", "Unit price: Rs 800"])
     assert [(i.description, i.qty, i.list_price) for i in plain.items] == [("Projector 4000 lumen", 9, 53000), ("Carry case", 9, 800)]
+
+
+# ------------------------------------------------------------------ DealBridge's own quotation (pdfs.quotation_pdf)
+
+@pytest.mark.parametrize("terms, fees", [
+    (dict(qty=20, list_price=18000, discount_percent=12, advance_percent=10, payment_days=45), 0),  # deal 501 in the company documents
+    (dict(qty=10, list_price=60000, discount_percent=7.5, advance_percent=0, payment_days=30), 25000),
+    (dict(qty=3, list_price=150000, discount_percent=0, advance_percent=100, payment_days=0), 0),
+    (dict(qty=55, list_price=12000, discount_percent=4, advance_percent=30, payment_days=60, freebies_cost=9000), 12500),
+    (dict(qty=10, list_price=18999, discount_percent=7.5, advance_percent=25, payment_days=15), 0),  # a net price with paise, printed rounded
+])
+def test_a_quotation_downloaded_from_a_deal_is_read_exactly(terms, fees):
+    """The quotation PDF every deal offers can be uploaded on the Quotations page: its payment lines ("Balance, due 45 days after
+    delivery  Rs 2,85,120") are not a product or a delivery fee, and "From: ..." is not part of the vendor's name."""
+    import company
+    import pdfs
+    from scenarios import Scenario
+    offer = tools.Offer(**terms)
+    s = Scenario("Deccan Tech", "low", "Office printer", offer.qty, offer.list_price, 14000, 10_000_000, one_time_fees=fees, deal_id=501)
+    reading = ocr.read_lines(pdfs.quotation_pdf(501, offer, s), name="Quotation Q-501.pdf")
+    q = read_quote(reading.lines)
+    goods = tools.revenue(offer)
+    assert q.vendor == company.SELLER["name"]
+    assert [(i.description, i.qty, i.list_price) for i in q.items] == [("Office printer", offer.qty, offer.list_price)]
+    assert q.net_subtotal == pytest.approx(goods, abs=1.0) and q.discount_percent == pytest.approx(offer.discount_percent)
+    assert [(f.category, f.amount, f.hidden) for f in q.fees] == ([("installation", fees, False)] if fees else [])
+    assert (q.advance_percent, q.payment_days) == (offer.advance_percent, offer.payment_days)
+    assert q.stated_total == pytest.approx(goods + fees, abs=1.0) and q.total_cost() == pytest.approx(goods + fees, abs=1.0) and q.hidden_cost == 0
+    assert q.warnings == ("No GST rate is stated; the total is shown without tax.",)  # the quotation says GST is charged as applicable
+
+
+def test_a_serial_number_ocr_joined_to_the_name_is_not_part_of_the_name():
+    head = ["V", "SI Description  Qty  Rate Disc %  Amount"]  # OCR read the "Sl" column heading as "SI"
+    assert read_quote(head + ["1 Wi-Fi 6 access point  44  17,000  8  688,160"]).items[0].description == "Wi-Fi 6 access point"
+    two = read_quote(head + ["1 Rack server 1U  2  1,50,000  0  3,00,000", "2 UPS 3 kVA online  2  36,000  0  72,000"])
+    assert [i.description for i in two.items] == ["Rack server 1U", "UPS 3 kVA online"]
+    # a name that itself starts with a number keeps it: the serial number is in its own column, or there is no serial column
+    assert read_quote(head + ["1  1 TB hard disk  10  4,000  0  40,000"]).items[0].description == "1 TB hard disk"
+    assert read_quote(["V", "Description  Qty  Rate  Amount", "4 port KVM switch  3  9,000  27,000"]).items[0].description == "4 port KVM switch"
+    assert read_quote(head + ["1 1 TB hard disk  10  4,000  0  40,000"]).items[0].description == "1 TB hard disk"
+
+
+def test_lines_that_split_the_payment_are_never_items_or_fees():
+    lines = ["Quotation Q-7", "From: Hoysala Tech Supplies", "To: Deccan Tech",
+             "Office printer  20  Rs 18,000  12%  Rs 15,840  Rs 3,16,800", "Total payable  Rs 3,16,800",
+             "Advance (10% of the goods)  Rs 31,680", "Balance, due 45 days after delivery  Rs 2,85,120"]
+    q = read_quote(lines)
+    assert q.vendor == "Hoysala Tech Supplies" and len(q.items) == 1 and q.fees == ()
+    assert (q.advance_percent, q.payment_days) == (10.0, 45) and q.total_cost() == pytest.approx(316800)
+    assert read_quote(["Vendor: Kabini Networks", "Projector  5  Rs 37,500  Rs 1,87,500"]).vendor == "Kabini Networks"
+
+
+def test_an_item_whose_name_starts_with_advance_or_balance_is_still_an_item():
+    """Only a line about paying is skipped: "Advance replacement warranty" and "Balance board" are things being bought."""
+    lines = ["Quotation Q-9", "From: Kabini Lab Supplies", "Description  Qty  Rate  Amount",
+             "Advance replacement warranty, 3 years  2  7,500  15,000", "Balance board, wooden  4  1,250  5,000", "Total  Rs 20,000",
+             "Advance (10% of the goods)  Rs 2,000", "Balance, due 45 days after delivery  Rs 18,000"]
+    q = read_quote(lines)
+    assert [(i.description, i.qty, i.list_price) for i in q.items] == [("Advance replacement warranty, 3 years", 2, 7500),
+                                                                        ("Balance board, wooden", 4, 1250)]
+    assert q.fees == () and (q.advance_percent, q.payment_days) == (10.0, 45) and q.total_cost() == pytest.approx(20000)
+
+
+# ------------------------------------------------------------------ OCR: a line the engine is unsure of is read again on its own
+
+def test_an_unsure_line_is_read_again_and_the_surer_reading_is_kept(monkeypatch):
+    import numpy as np
+    from PIL import Image
+    page = Image.new("RGB", (400, 120), "white")
+    line = np.array([[10, 10], [300, 10], [300, 40], [10, 40]], dtype=float)
+    asked = []
+
+    def recogniser(crop):  # stands in for RapidOCR's recogniser: the line alone is read right
+        asked.append(crop.size)
+        return "Delivery and freight are charged separately at Rs 4,100.", 0.99
+
+    monkeypatch.setattr(ocr, "_recognise", recogniser)
+    texts, scores = ocr._reread_weak(page, [line, line], ["Deli s e es e r e  rt0.", "Kabini Networks"], [0.65, 0.99])
+    assert texts == ["Delivery and freight are charged separately at Rs 4,100.", "Kabini Networks"] and scores == [0.99, 0.99]
+    assert len(asked) == 3  # only the unsure line, as three crops: trimmed, as detected, trimmed at twice the size
+    assert asked[2] == (asked[0][0] * 2, asked[0][1] * 2) and asked[1][1] > asked[0][1]
+
+
+@pytest.mark.parametrize("first, again, kept", [
+    (0.70, 0.60, ("page", 0.70)),  # the second reading is less sure: the first stays
+    (0.30, 0.85, ("page", 0.30)),  # left out by the page reading and still not sure enough: stays out (dropped by ocr_boxes)
+    (0.30, 0.95, ("alone", 0.95)),  # left out by the page reading, now read with confidence: comes back
+    (0.60, 0.70, ("alone", 0.70)),  # kept either way, the surer reading wins
+])
+def test_a_second_reading_is_used_only_when_the_recogniser_is_surer(monkeypatch, first, again, kept):
+    import numpy as np
+    from PIL import Image
+    monkeypatch.setattr(ocr, "_recognise", lambda crop: ("alone", again))
+    line = np.array([[5, 5], [200, 5], [200, 30], [5, 30]], dtype=float)
+    texts, scores = ocr._reread_weak(Image.new("RGB", (300, 60), "white"), [line], ["page"], [first])
+    assert (texts[0], scores[0]) == kept
+
+
+def test_lines_still_unsure_after_reading_again_are_listed_for_a_person_to_check(monkeypatch):
+    import io
+    from PIL import Image
+    picture = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(picture, format="PNG")
+    boxes = [ocr.Box("Kabini Networks", 10, 10, 200, 30, 0.99), ocr.Box("Cartage Rs 2,4O0", 10, 50, 120, 70, 0.62),
+             ocr.Box("extra", 130, 50, 180, 70, 0.97)]
+    monkeypatch.setattr(ocr, "ocr_available", lambda: True)
+    monkeypatch.setattr(ocr, "ocr_boxes", lambda image, engine=None: (boxes, 0.86))
+    reading = ocr.read_lines(picture.getvalue(), name="photo.png")
+    assert reading.lines == ("Kabini Networks", "Cartage Rs 2,4O0 extra") and reading.unsure == ("Cartage Rs 2,4O0 extra",)
+    assert ocr.read_lines(b"Kabini Networks", name="typed.txt").unsure == ()
+
+
+SAMPLE_QUOTES = Path(__file__).parent.parent / "data" / "samples" / "quotes"
+
+
+@ocr_missing
+@pytest.mark.parametrize("name", sorted(p.name for p in SAMPLE_QUOTES.glob("quote_*") if p.suffix in (".pdf", ".jpg")))
+def test_every_sample_on_the_quotations_page_is_read_exactly(name):
+    """Each sample the page offers (digital PDFs and photos) against the answer key it was printed from."""
+    import eval_quotes
+    stem = Path(name).stem.removesuffix("_clean").removesuffix("_phone")
+    key = json.loads((SAMPLE_QUOTES / f"{stem}.json").read_text(encoding="utf8"))
+    reading = ocr.read_lines((SAMPLE_QUOTES / name).read_bytes(), name=name)
+    q = read_quote(reading.lines)
+    marked = eval_quotes.mark(q, key)
+    assert marked["exact"] and marked["headline_ok"] and marked["extra_fees"] == 0, marked
+    assert all(marked["fields"].values()), [k for k, ok in marked["fields"].items() if not ok]
+    assert [i.description for i in q.items] == [i["description"] for i in key["items"]]
+    assert q.vendor == key["vendor"]
+
+
+@ocr_missing
+def test_reading_one_line_alone_does_not_stop_the_next_page_being_read_whole():
+    """RapidOCR keeps the settings of its last call: after the recogniser alone, the next page must still have its lines found."""
+    from PIL import Image
+    ocr._recognise(Image.new("RGB", (300, 40), "white"))
+    reading = ocr.read_lines((SAMPLE_QUOTES / "quote_301_clean.jpg").read_bytes(), name="quote_301_clean.jpg")
+    assert len(reading.lines) > 10 and reading.lines[0] == "Gokula Technologies"
+
+
+def test_a_name_chosen_twice_gets_a_number_and_never_takes_another_files_name():
+    """Two vendors' files are often both called Quotation.pdf; each keeps a name of its own, whatever the case of the letters."""
+    taken = set()
+    names = [quotes.unique_name(n, taken) for n in ("Quotation.pdf", "Quotation (2).pdf", "quotation.PDF", "Quotation.pdf", "scan", "a:b.v2.pdf", "a:b.v2.pdf")]
+    assert names == ["Quotation.pdf", "Quotation (2).pdf", "quotation (3).PDF", "Quotation (4).pdf", "scan", "a:b.v2.pdf", "a:b.v2 (2).pdf"]  # as the page names them
+
+
+def _key(stem: str) -> dict:
+    return json.loads((SAMPLE_QUOTES / f"{stem}.json").read_text(encoding="utf8"))
+
+
+def _png(image) -> bytes:
+    import io
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_a_picture_is_turned_and_put_on_white_paper_as_the_person_sees_it():
+    import io
+    from PIL import Image
+    exif = Image.Exif()
+    exif[0x0112] = 6  # EXIF orientation: turn 90 degrees clockwise to show
+    buf = io.BytesIO()
+    Image.new("RGB", (100, 40), "white").save(buf, "JPEG", exif=exif.tobytes())  # stored on its side: 100 wide, 40 tall
+    assert ocr.upright(Image.open(buf)).size == (40, 100)
+    assert ocr.upright(Image.new("RGBA", (8, 8), (0, 0, 0, 0))).getpixel((4, 4)) == (255, 255, 255)  # see-through is paper, not black
+    assert ocr.upright(Image.new("RGBA", (8, 8), (20, 30, 40, 255))).getpixel((4, 4)) == (20, 30, 40)  # ink stays ink
+
+
+@ocr_missing
+def test_a_phone_photo_stored_on_its_side_is_read_upright():
+    """A phone keeps a portrait photo on its side with a note to turn it. Before, the reader ignored the note: 6 lines of nonsense, total Rs 0."""
+    import io
+    from PIL import Image
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.open(SAMPLE_QUOTES / "quote_302_phone.jpg").rotate(90, expand=True).save(buf, "JPEG", quality=92, exif=exif.tobytes())
+    q = read_quote(ocr.read_lines(buf.getvalue(), name="IMG_2041.jpg").lines)
+    assert q.total_cost() == pytest.approx(_key("quote_302")["true_total"], abs=1.0) and q.vendor == _key("quote_302")["vendor"]
+
+
+@ocr_missing
+@pytest.mark.parametrize("palette", [False, True])
+def test_a_picture_with_a_see_through_background_is_read(palette):
+    """A PNG exported with no paper behind the ink. Before, the background turned black and nothing at all was read."""
+    from PIL import Image
+    ink = Image.open(SAMPLE_QUOTES / "quote_301_clean.jpg").convert("L")
+    picture = Image.merge("RGBA", (Image.new("L", ink.size, 0),) * 3 + (ink.point(lambda v: 255 - v),))
+    if palette:
+        picture = picture.quantize(colors=64, method=Image.Quantize.FASTOCTREE)
+    q = read_quote(ocr.read_lines(_png(picture), name="quotation.png").lines)
+    assert q.total_cost() == pytest.approx(_key("quote_301")["true_total"], abs=1.0)
+
+
+def test_a_list_number_ocr_joined_to_a_percentage_is_not_read_as_part_of_it():
+    """OCR read "1. 100% advance payment is required before dispatch." as "1.100% advance ...": that is not a 1.1% advance."""
+    head = ["V", "Laptop  10  10,000  1,00,000", "Grand total  1,00,000", "Terms and conditions"]
+    q = read_quote(head + ["1.100% advance payment is required before dispatch.", "2. GST @ 18% is extra as applicable.", "3. Goods once sold will not be taken back."])
+    assert (q.advance_percent, q.payment_days) == (100, 0)
+    alone = read_quote(head + ["12.5% advance with the order, balance within 30 days."])  # no numbered list around it: a real 12.5%
+    assert (alone.advance_percent, alone.payment_days) == (12.5, 30)
+    listed = ["1. Prices are ex-works Mysuru.", "2. GST @ 18% is extra as applicable.", "3. Goods once sold will not be taken back."]
+    above = read_quote(head[:3] + ["2.5% advance with the order, balance within 30 days.", "Terms and conditions"] + listed)
+    assert (above.advance_percent, above.payment_days) == (2.5, 30)  # a numbered list further down the page is not its list
+    last = read_quote(head + listed[:2] + ["3.100% advance payment is required before", "dispatch."])  # the list's last item, wrapped
+    assert (last.advance_percent, last.payment_days) == (100, 0)

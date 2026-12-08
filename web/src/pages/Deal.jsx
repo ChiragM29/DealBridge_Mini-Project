@@ -89,7 +89,7 @@ export default function Deal() {
         {shown === "prepare" && <Prepare deal={deal} user={user} />}
         {shown === "negotiate" && <Room deal={deal} onDeal={onDeal} typingSide={typingSide} paused={paused} setPaused={setPaused} goTo={setStep} />}
         {shown === "approve" && <Approve deal={deal} onDeal={onDeal} />}
-        {shown === "close" && <Close deal={deal} />}
+        {shown === "close" && <Close deal={deal} onDeal={onDeal} />}
       </motion.div>
     </div>
   );

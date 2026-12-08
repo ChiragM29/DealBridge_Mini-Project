@@ -13,7 +13,8 @@ import json
 
 import db
 
-EVENTS = ("blocked_ai_move", "fallback_used", "blocked_human_move", "permission_denied", "manager_decision", "login_failed")
+EVENTS = ("blocked_ai_move", "fallback_used", "blocked_human_move", "permission_denied", "manager_decision", "login_failed",
+          "signoff_decision", "fulfilment_step", "requisition")  # the last three: the companies' paperwork (authority.py)
 
 
 def record(db_path: str, event: str, actor: str = "", deal_id: int | None = None, detail=None) -> None:

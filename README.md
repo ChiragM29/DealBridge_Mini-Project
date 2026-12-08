@@ -55,7 +55,7 @@ so the ML models in Steps 5-7 have something real to learn.
 Setup: copy `.env.example` to `.env` and put your API key in it (never share the key or commit `.env`).
 
 ```powershell
-pytest                                  # 949 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
+pytest                                  # 1,115 tests, no internet or API key needed (a few OCR tests are skipped if RapidOCR is missing)
 python eval_rag.py                      # policy search accuracy
 python run_negotiation.py --n 3         # real LLM negotiations (needs the API key)
 python run_negotiation.py --n 20 --quiet
@@ -410,11 +410,71 @@ Two demonstration deals are recorded on this laptop (`runs/demo_replies.jsonl`) 
 
 | Purchase request | What happens |
 |---|---|
-| Karnataka Agencies, 10 Business laptops, budget 5,40,000 | 9 messages, agreed at 10% off, approved automatically |
-| Deccan Tech, 20 Office printers, budget 3,17,000 | both AIs ask for two extra rounds, then agree at 12% off, approved automatically |
+| Karnataka Agencies, 10 Business laptops, budget 5,40,000 | 9 messages, agreed at 10% off; then the Director (a 10% discount) and the Purchase Manager (over Rs 2 lakh) sign off |
+| Deccan Tech, 20 Office printers, budget 3,17,000 | both AIs ask for two extra rounds, then agree at 12% off; then the Director and the Purchase Manager sign off |
+
+(Without the companies' paperwork, `DEALBRIDGE_WORKFLOW=0`, both deals are approved automatically, as they were in November.)
 
 Any other request is negotiated live (and then recorded). Before the review, run `python clear_test_deals.py` so the Deals board is empty; the recorded replies stay.
 
 Measured on 11 November: a new deal in demo mode took 13 model calls and 19,260 Groq tokens (9 messages, 4 rewrites), so about 10 new deals fit in the free 200,000 a day; playing the same deal again took no model call and no token (13 replies reused, 0.2 seconds a turn on the server). With Groq made unreachable, the local model answered the first call in 11.8 seconds (loading the model) and the next in 2.7 seconds.
 
 On 50 test deals with the local model (`python eval_negotiations.py --mode human --provider ollama`), the human-like negotiators closed 29 of the 30 deals that could be closed, with no rule broken and no private figure leaked, an average seller margin of 12.79%, 4.68 rounds a deal and an extra round in 17 deals. 262 of the 453 messages (58%) were the plain fallback because the 7B model's wording failed a check, and the run used about 33,000 tokens a deal. On 11 November the repeat check was changed to ignore restated terms ("keep the 10% advance and 45 days") and retries now hear every earlier reason; that fallback rate has not been measured again since.
+
+## After the guide's review: the companies' people and paperwork, real contracts and laws, the website on the internet (December 2026)
+
+| File | What it does |
+|---|---|
+| `auth.py` | Twelve roles, six in each company. Seller: Salesperson, Sales Manager, Credit Controller, Legal Manager, Director, Accounts Receivable. Buyer: Requester, Procurement Officer, Purchase Manager, Finance Head, Stores, Accounts Payable. Each has a demo person; a database made before December gets the new people (and their passwords in `demo_users.txt`) when the server starts |
+| `authority.py` | The delegation of authority, in code. Seller: Sales Manager for a borderline deal (DOA-S1), Credit Controller for more than 30 days of credit to a medium- or high-risk customer (DOA-S2), Legal Manager from Rs 10 lakh (DOA-S3), Director from Rs 25 lakh or 10% off (DOA-S4). Buyer: Purchase Manager for every requisition and for purchases from Rs 2 lakh (DOA-B0, DOA-B1), Finance Head from Rs 15 lakh (DOA-B2). Then the steps from order to payment, each with its document number (`PO/2026/00501`) |
+| `requisitions.py` | Purchase requisitions: a Requester asks for something (department, item, quantity, budget, date, reason), the Purchase Manager approves it (and the Finance Head from Rs 15 lakh), and Procurement sends it as a purchase request |
+| `session.py`, `api.py` | After a deal is agreed: the sign-offs, in order (one refusal ends the deal); then the purchase order and sales order (automatic), the tax invoice (Accounts Receivable), the goods received note (Stores), the three-way match and payment (Accounts Payable) and the payment received (Accounts Receivable). A step opens only when the one before it is done. On with `DEALBRIDGE_WORKFLOW=1`, which `serve_web.py` sets; off in the tests and experiments, so their numbers do not change |
+| `company.py`, `pdfs.py` | The fictional selling company's letterhead (Sahyadri Systems Pvt. Ltd.), the purchase order and the GST tax invoice (CGST and SGST at 9% each inside Karnataka, HSN codes, the amount in words) |
+| `eval_cuad.py` | The contract checker on 510 real contracts filed with the US SEC (CUAD v1, The Atticus Project, CC BY 4.0), scored against the lawyers' labels on the five risks CUAD has a label for |
+| `make_company_docs.py` | Writes the folder `DealBridge Company Documents` beside this one: the two companies' handbooks, delegation of authority, terms of sale and price list, one deal's paperwork from requisition to payment, a vendor's draft contract with the checker's report, three real contracts and the two real Government of India documents |
+| `deploy_hf.py`, `deploy/huggingface/` | Put the website on the internet for free, as a Hugging Face Space (Docker) |
+
+On the website: a **Requisitions** page (Requester, Procurement, Purchase Manager, Finance Head), **Approvals & tasks** (each person's sign-offs and paperwork steps), the sign-offs on a deal's Approve step, and on its Close step the track from order to payment with the purchase order and the tax invoice as PDFs. Every page of all twelve people was opened in a real browser on 3 December (86 pages with the public ones): none failed to load or showed an error.
+
+**The contract checker on real contracts** (`python eval_cuad.py`, needs `data/real_documents/cuad`, not in git: download CUAD v1 from zenodo.org/records/4595826). Recall and precision of the keyword rules:
+
+| Risk | 167 supply-type contracts, first look | The same 167 after two fixes | 343 contracts never looked at |
+|---|---|---|---|
+| K12 Foreign law | 93.5%, 93.5% | 93.5%, 93.5% | 91.7%, 94.6% |
+| K11 No liability cap | 62.3%, 86.4% | 72.1%, 81.5% | 60.7%, 80.2% |
+| K3 Automatic renewal | 49.3%, 100% | 57.5%, 95.5% | 60.0%, 90.0% |
+| K8 Exclusivity or minimum | 77.8%, 64.3% | 77.8%, 64.3% | 77.9%, 63.2% |
+| K1 Unlimited liability | 68.4%, 31.3% | 34.2%, 44.8% | 26.0%, 34.5% |
+
+The two fixes were general ('without limitation' is not unlimited liability; renewing 'for successive periods' is automatic renewal) and did not change any result on the made-up contracts. Foreign law, the missing cap and automatic renewal carry over to real contracts; unlimited liability does not (real contracts write it as an exception to a cap). The language-model reading has not been measured on real contracts yet. Three of the real contracts are among the Contract check samples (names starting with REAL), with their sources in `data/samples/REAL_CONTRACTS_SOURCE.md`.
+
+### The website on the internet (Hugging Face Spaces, free)
+
+1. Make a free account at huggingface.co, then an access token with **Write** permission (your picture > Settings > Access Tokens).
+2. Log in on this laptop (you paste the token yourself; it is not shown): `.\.venv\Scripts\hf.exe auth login`
+3. Upload: `.\.venv\Scripts\python.exe deploy_hf.py --space dealbridge` (it builds the website first if `web/src` changed, and never uploads `.env`, `demo_users.txt` or the database).
+4. On the Space's page: Settings > Variables and secrets > **New secret**, name `GROQ_API_KEY`, value your Groq key.
+5. Hugging Face builds the image (about 10 minutes the first time). The site is at `https://<your-name>-dealbridge.hf.space`; share that address, not the Space's page.
+
+To try the same image on this laptop first (needs Docker Desktop running):
+
+```powershell
+python deploy_hf.py --folder space_build
+docker build -t dealbridge-space space_build
+docker run --rm -p 7860:7860 dealbridge-space
+```
+
+and open http://localhost:7860 (tried on 3 December with no Groq key: the recorded demo deal replayed in 14 seconds and ran to "paid"; the first build took 37 minutes on a slow connection, later ones about 4). What is different on the internet: the free machine sleeps after 48 hours without a visit (the next visit waits a minute or two), and every restart goes back to the clean demo data, so deals and survey answers made there are not kept (download the survey CSV first). The Telegram bot stays on the laptop, and there is no local model there, so when Groq's daily limit is used up the AIs negotiate in plain sentences.
+
+### The Quotations page reads exactly the quotations chosen (5 December)
+
+The page keeps one numbered list, **Chosen for reading**, of the uploaded files and the samples picked, in the order chosen. Exactly those are read, each once and in that order, and every result, comparison row and warning carries the same number and file name; **open** on a result opens the very file that was read. Two files with the same name are both read (the second is shown as "Quotation (2).pdf"), an upload is never swapped for a sample of the same name, a choice the server cannot read as it was made is refused with a message instead of being changed, and changing the list takes the old results away. A quotation downloaded from a deal is read exactly. In a scan or a photo, a line the OCR is unsure of is read again on its own, and a line that stays unsure is shown as a warning to check on the quotation itself.
+
+For the API: `POST /api/quotes/read` takes `files`, `samples` (names, comma-separated), `order` (`file` or `sample` for each quotation, in the order chosen) and `budget`, and answers with `chosen` (the list as read: position, name, file, source and size in bytes) beside the results; `GET /api/quotes/samples/{name}` returns a sample quotation itself.
+
+```powershell
+pytest tests/test_api_quotes.py tests/test_quotes.py tests/test_app_tools.py
+python eval_quotes.py design --seeds=600-614 --layouts=table,letter,proforma,plain,ledger --levels=clean,phone,poor   # quotes never used before 5 December
+```
+
+On 15 quotations never used before (seeds 600 to 614), the scans and the phone photos read to an exact total cost went from 14 to 15 of 15 each (the poor pictures from 7 to 8), at about a tenth of a second more a quotation. A phone photo stored on its side and a PNG with a see-through background, which used to give nothing, are now read exactly. The full before-and-after numbers, the browser check and what is still weak are in `FEATURES.md` under "The Quotations page reads exactly the quotations chosen"; the evidence is in `runs/recheck_20261205/`.

@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS users (
     user_id       INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT NOT NULL UNIQUE,
     full_name     TEXT NOT NULL,
-    role          TEXT NOT NULL CHECK (role IN ('salesperson', 'sales_manager', 'procurement_officer', 'finance_head')),
+    role          TEXT NOT NULL CHECK (role IN (ROLE_LIST)),
     password_hash TEXT NOT NULL
 );
 
@@ -127,10 +127,59 @@ CREATE TABLE IF NOT EXISTS survey_responses (
     comment     TEXT NOT NULL DEFAULT ''
 );
 
+-- purchase requisitions (requisitions.py): a department's need, approved before the buyer may ask a vendor
+CREATE TABLE IF NOT EXISTS requisitions (
+    requisition_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created        TEXT NOT NULL,
+    requested_by   TEXT NOT NULL,
+    department     TEXT NOT NULL,
+    customer_id    INTEGER NOT NULL REFERENCES customers(customer_id),
+    product_id     INTEGER NOT NULL REFERENCES products(product_id),
+    qty            INTEGER NOT NULL,
+    budget         REAL NOT NULL,
+    need_by        TEXT NOT NULL DEFAULT '',
+    justification  TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'waiting',  -- waiting, approved, rejected or ordered
+    approvals      TEXT NOT NULL DEFAULT '[]',
+    deal_id        INTEGER
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_deal_kind ON reminders (deal_id, kind);
 CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals (customer_id);
 CREATE INDEX IF NOT EXISTS idx_messages_deal ON messages (deal_id);
 """
+# the twelve roles of auth.ROLES (selling company, then buying company); a database made with the first four is widened by _migrate
+ROLES_SQL = ", ".join(f"'{r}'" for r in ("salesperson", "sales_manager", "credit_controller", "legal_manager", "director", "accounts_receivable",
+                                         "requester", "procurement_officer", "purchase_manager", "finance_head", "stores", "accounts_payable"))
+SCHEMA = SCHEMA.replace("ROLE_LIST", ROLES_SQL)
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    """Widen the role check of a users table made before the eight new roles. SQLite cannot change a CHECK in place, so the table is
+    rebuilt with the same rows (same ids, names and password hashes)."""
+    row = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()
+    if row is None or "'director'" in row[0]:
+        return
+    con.commit()
+    con.execute("PRAGMA foreign_keys = OFF")
+    try:
+        con.executescript(f"""
+            BEGIN;
+            CREATE TABLE users_widened (
+                user_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                username      TEXT NOT NULL UNIQUE,
+                full_name     TEXT NOT NULL,
+                role          TEXT NOT NULL CHECK (role IN ({ROLES_SQL})),
+                password_hash TEXT NOT NULL
+            );
+            INSERT INTO users_widened (user_id, username, full_name, role, password_hash)
+                SELECT user_id, username, full_name, role, password_hash FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_widened RENAME TO users;
+            COMMIT;
+        """)
+    finally:
+        con.execute("PRAGMA foreign_keys = ON")
 
 SEED_TABLES = ("customers", "products", "deals")  # load order matters: deals refer to the others
 
@@ -149,6 +198,7 @@ def init_db(path: str = DEFAULT_DB) -> sqlite3.Connection:
     """Open the database and create any missing tables."""
     con = connect(path)
     con.executescript(SCHEMA)
+    _migrate(con)
     con.commit()
     return con
 

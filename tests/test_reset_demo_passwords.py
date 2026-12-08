@@ -26,7 +26,7 @@ def test_reset_replaces_the_passwords_and_writes_them_to_the_file(con, tmp_path)
     out = tmp_path / "demo_users.txt"
     auth.seed_demo_users(con, str(out))
     old = {line.split()[0]: line.split()[1] for line in out.read_text(encoding="utf8").splitlines()[2:]}
-    assert rdp.reset(con, str(out)) == ["sales", "salesmgr", "procure", "finance"]
+    assert rdp.reset(con, str(out)) == [u for u, _, _ in auth.DEMO_USERS]  # all twelve people of the two companies
     new = {line.split()[0]: line.split()[1] for line in out.read_text(encoding="utf8").splitlines()[2:]}
     assert set(new) == set(old)
     for username, password in new.items():

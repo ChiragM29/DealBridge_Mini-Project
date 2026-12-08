@@ -164,8 +164,9 @@ def test_page_permissions(role, page, allowed):
 
 
 def test_roles_are_split_between_the_two_sides_and_each_side_has_a_manager():
-    assert {r for r, s in auth.ROLE_SIDE.items() if s == "seller"} == {"salesperson", "sales_manager"}
-    assert {r for r, s in auth.ROLE_SIDE.items() if s == "buyer"} == {"procurement_officer", "finance_head"}
+    assert set(auth.SELLER_STAFF) == {"salesperson", "sales_manager", "credit_controller", "legal_manager", "director", "accounts_receivable"}
+    assert set(auth.BUYER_STAFF) == {"requester", "procurement_officer", "purchase_manager", "finance_head", "stores", "accounts_payable"}
+    assert set(auth.ROLES) == set(auth.SELLER_STAFF) | set(auth.BUYER_STAFF) == set(auth.ROLE_LABEL) == set(auth.ROLE_PAGES)
     assert auth.MANAGER_FOR_SIDE == {"seller": "sales_manager", "buyer": "finance_head"}
 
 
@@ -173,12 +174,28 @@ def test_roles_are_split_between_the_two_sides_and_each_side_has_a_manager():
 
 def test_demo_users_are_created_once_and_their_passwords_work(con, tmp_path):
     out = tmp_path / "demo_users.txt"
-    assert auth.seed_demo_users(con, str(out)) == ["sales", "salesmgr", "procure", "finance"]
+    everyone = [u for u, _, _ in auth.DEMO_USERS]
+    assert len(everyone) == 12 and everyone[:4] == ["sales", "salesmgr", "procure", "finance"]
+    assert auth.seed_demo_users(con, str(out)) == everyone
     assert auth.seed_demo_users(con, str(out)) == []  # not duplicated
     rows = {line.split()[0]: line.split()[1] for line in out.read_text(encoding="utf8").splitlines()[2:]}
-    assert set(rows) == {"sales", "salesmgr", "procure", "finance"}
+    assert set(rows) == set(everyone)
     for username, password in rows.items():
         assert auth.authenticate(con, username, password, LoginThrottle()).username == username
-    assert len(set(rows.values())) == 4  # a different password each
+    assert len(set(rows.values())) == 12  # a different password each
     stored = " ".join(r[0] for r in con.execute("SELECT password_hash FROM users"))
     assert not any(p in stored for p in rows.values())
+
+
+def test_a_database_from_before_the_new_roles_gets_the_new_people(con, tmp_path):
+    out = tmp_path / "demo_users.txt"
+    for username, full_name, role in auth.DEMO_USERS[:4]:  # what an older database has
+        auth.create_user(con, username, full_name, role, "old-password-1")
+    out.write_text("DealBridge demo logins\n\nsales      old-password-1 Salesperson\n", encoding="utf8")
+    added = auth.add_missing_demo_users(con, str(out))
+    assert added == [u for u, _, _ in auth.DEMO_USERS[4:]]
+    assert auth.add_missing_demo_users(con, str(out)) == []
+    lines = out.read_text(encoding="utf8").splitlines()
+    assert lines[2].startswith("sales ") and len(lines) == 3 + 8  # the old line is kept, the eight new ones are added
+    assert auth.authenticate(con, "sales", "old-password-1", LoginThrottle()) is not None  # old passwords still work
+    assert auth.get_user(con, "payables").role == "accounts_payable"

@@ -150,7 +150,8 @@ def test_five_wrong_passwords_lock_the_account(web):
 
 
 @pytest.mark.parametrize("username, role", [("sales", "salesperson"), ("salesmgr", "sales_manager"),
-                                            ("procure", "procurement_officer"), ("finance", "finance_head")])
+                                            ("procure", "procurement_officer"), ("finance", "finance_head"),
+                                            ("director", "director"), ("payables", "accounts_payable")])
 def test_each_role_sees_only_its_own_pages(web, username, role):
     at = logged_in(web, username)
     assert not at.exception

@@ -8,6 +8,9 @@ the same row are joined into one line, with a wider gap kept between table colum
   scan / photo : RapidOCR runs the PP-OCR models (the system PaddleOCR is built on) through ONNX Runtime, on the CPU. PaddleOCR itself
                  can be used instead (engine "paddle"): it needs its own Python environment, see PADDLE_PYTHON and ocr_paddle_worker.py.
   scanned PDF  : its pages are drawn as pictures and read like any other scan.
+
+A line RapidOCR is unsure of is read a second time on its own (see _reread_weak), and a line that stays unsure is listed in
+Reading.unsure so the page can ask a person to check it on the quotation.
 """
 import io
 import json
@@ -15,13 +18,14 @@ import math
 import os
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 import fullspeed
 
@@ -32,6 +36,10 @@ MAX_SCANNED_PAGES = 5  # a scanned PDF is read page by page with OCR, which take
 MIN_OCR_HEIGHT = 1600  # smaller pictures are enlarged to about this many pixels tall before reading
 LINE_TOLERANCE = 0.6  # two boxes are on one row when their centres differ by less than this many box heights
 PADDLE_PYTHON = os.getenv("PADDLE_OCR_PYTHON", r"C:\dbocr\Scripts\python.exe")  # a Python that has paddlepaddle and paddleocr installed
+KEEP_FROM = 0.5  # text RapidOCR reads with less confidence than this is left out (the engine's own default cut-off)
+REREAD_BELOW = 0.9  # a line read with less confidence than this is read again on its own
+UNSURE_BELOW = 0.8  # a line kept with less confidence than this is listed for a person to check
+_RAPID_LOCK = threading.Lock()  # RapidOCR keeps the last call's settings (detect or not), so one call at a time
 
 
 @dataclass(frozen=True)
@@ -60,12 +68,18 @@ class Reading:
     pages: int
     engine: str = ""
     confidence: float | None = None  # mean OCR confidence, None for a digital PDF
+    unsure: tuple = ()  # lines OCR read with low confidence: a person should check them on the quotation
 
 
 # ---------------------------------------------------------------------------------------------- grouping boxes
 
 def group_lines(boxes: list[Box]) -> list[str]:
     """Join boxes that sit on the same row into one line, top to bottom; a wide gap between boxes becomes two spaces."""
+    return [_join(row) for row in group_rows(boxes)]
+
+
+def group_rows(boxes: list[Box]) -> list[list[Box]]:
+    """The boxes of each row, rows top to bottom and boxes left to right."""
     boxes = [b for b in boxes if b.text.strip()]
     if not boxes:
         return []
@@ -82,14 +96,17 @@ def group_lines(boxes: list[Box]) -> list[str]:
                 break
         if not placed:
             rows.append([box])
-    lines = []
-    for row in sorted(rows, key=lambda r: sum(b.centre_y for b in r) / len(r)):
+    rows = sorted(rows, key=lambda r: sum(b.centre_y for b in r) / len(r))
+    for row in rows:
         row.sort(key=lambda b: b.x0)
-        text = row[0].text.strip()
-        for left, right in zip(row, row[1:]):
-            text += ("  " if right.x0 - left.x1 > 0.9 * np.median([left.height, right.height]) else " ") + right.text.strip()
-        lines.append(text)
-    return lines
+    return rows
+
+
+def _join(row: list[Box]) -> str:
+    text = row[0].text.strip()
+    for left, right in zip(row, row[1:]):
+        text += ("  " if right.x0 - left.x1 > 0.9 * np.median([left.height, right.height]) else " ") + right.text.strip()
+    return text
 
 
 def _overlap(a: Box, b: Box) -> bool:
@@ -116,6 +133,16 @@ def pdf_pages(source) -> list[list[Box]]:
                         boxes.append(Box(text, x0, y0, x1, y1))
             pages.append(boxes)
         return pages
+
+
+def upright(image: Image.Image) -> Image.Image:
+    """A picture as the person sees it on the screen. A phone stores a photo the way its camera was held and notes in the file
+    (EXIF orientation) how to turn it; a browser turns it, so the reader must too, or it reads the page on its side. A see-through
+    background (a PNG exported from a document) is put on white paper: converted directly it turns black, under black text."""
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info):
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image.convert("RGBA"))
+    return image.convert("RGB")
 
 
 def pdf_images(source, dpi: int = RENDER_DPI) -> list[Image.Image]:
@@ -196,14 +223,62 @@ def ocr_boxes(image: Image.Image, enlarge: bool = True, engine: str | None = Non
             found = _paddle_worker().read(file)
         texts, scores, boxes = found["texts"], found["scores"], found["polys"]
     elif engine == "rapidocr":
-        result = _rapid_engine()(np.asarray(image)[:, :, ::-1])  # the engine expects BGR
+        with _RAPID_LOCK:  # every line, however unsure (text_score 0): the unsure ones are read again on their own just below
+            result = _rapid_engine()(np.asarray(image)[:, :, ::-1], use_det=True, use_cls=True, use_rec=True, text_score=0.0)  # BGR
         texts, scores, boxes = (list(result.txts), [float(s) for s in result.scores], list(result.boxes)) if result.boxes is not None else ([], [], [])
+        texts, scores = _reread_weak(image, boxes, texts, scores)
+        kept = [i for i, s in enumerate(scores) if s >= KEEP_FROM and texts[i].strip()]
+        texts, scores, boxes = [texts[i] for i in kept], [scores[i] for i in kept], [boxes[i] for i in kept]
     else:
         raise ValueError("engine must be 'rapidocr' or 'paddle'")
     if not len(boxes):
         return [], None
     polygons = [np.asarray(p, dtype=float) / scale for p in boxes]
     return _straighten(polygons, texts, scores), float(np.mean(scores))
+
+
+def _recognise(crop: Image.Image) -> tuple[str, float]:
+    """RapidOCR's recogniser alone (no box detection) on a picture of one line of text."""
+    with _RAPID_LOCK:
+        out = _rapid_engine()(np.asarray(crop.convert("RGB"))[:, :, ::-1], use_det=False, use_cls=False, use_rec=True, text_score=0.0)
+    txts = getattr(out, "txts", None)
+    return (str(txts[0]), float(out.scores[0])) if txts else ("", 0.0)
+
+
+def _line_crops(image: Image.Image, polygon) -> list[Image.Image]:
+    """The line inside a detected box, cut out and straightened: with a tenth taken off its top and bottom (a box reaches a little
+    into the lines above and below), as detected, and the trimmed one at twice the size."""
+    tl, tr, br, bl = (np.asarray(p, dtype=float) for p in polygon)  # RapidOCR gives the corners clockwise from the top left
+    crops = []
+    for trim in (0.1, 0.0):
+        a, d = tl + trim * (bl - tl), bl - trim * (bl - tl)
+        b, c = tr + trim * (br - tr), br - trim * (br - tr)
+        width = int(max(round(max(np.linalg.norm(b - a), np.linalg.norm(c - d))), 8))
+        height = int(max(round(max(np.linalg.norm(d - a), np.linalg.norm(c - b))), 8))
+        quad = tuple(float(v) for v in (*a, *d, *c, *b))  # upper left, lower left, lower right, upper right
+        crops.append(image.transform((width, height), Image.Transform.QUAD, quad, Image.Resampling.BICUBIC, fillcolor="white"))
+    crops.append(crops[0].resize((crops[0].width * 2, crops[0].height * 2), Image.Resampling.LANCZOS))
+    return crops
+
+
+def _reread_weak(image: Image.Image, polygons: list, texts: list[str], scores: list[float]) -> tuple[list[str], list[float]]:
+    """Read each unsure line again on its own. On the whole page the recogniser also sees slivers of the lines above and below,
+    which can turn a clear line into nonsense: a clean scan gave "Deli s e es e r e  rt0." (confidence 0.65) for "Delivery and
+    freight are charged separately at Rs 4,100.", which it reads right (1.00) on its own. A new reading is used only when the
+    recogniser is surer of it, and a line the page reading would have left out (below KEEP_FROM) comes back only when it is now
+    read with confidence (REREAD_BELOW or more)."""
+    texts, scores = list(texts), list(scores)
+    for i, polygon in enumerate(polygons):
+        if scores[i] >= REREAD_BELOW:
+            continue
+        best = (texts[i], scores[i])
+        for crop in _line_crops(image, polygon):
+            found = _recognise(crop)
+            if found[1] > best[1] and found[0].strip():
+                best = found
+        if best[1] > scores[i] and (scores[i] >= KEEP_FROM or best[1] >= REREAD_BELOW):
+            texts[i], scores[i] = best
+    return texts, scores
 
 
 def skew_angle(polygons: list[np.ndarray]) -> float:
@@ -256,7 +331,7 @@ def read_lines(source, name: str = "", engine: str | None = None) -> Reading:
             return Reading(tuple(lines), "pdf text", time.time() - start, len(pages))
         images = pdf_images(data)
     elif suffix in IMAGE_TYPES:
-        images = [Image.open(io.BytesIO(data))]
+        images = [upright(Image.open(io.BytesIO(data)))]
     elif suffix in (".txt", ".text", ""):
         return Reading(tuple(ln for ln in data.decode("utf8", "replace").splitlines() if ln.strip()), "text", time.time() - start, 1)
     else:
@@ -266,11 +341,14 @@ def read_lines(source, name: str = "", engine: str | None = None) -> Reading:
             raise RuntimeError(f"PaddleOCR is not set up: there is no Python at {PADDLE_PYTHON} (see README, Step 9).")
     elif not ocr_available():
         raise RuntimeError("This looks like a scan, and the OCR tools are not installed (pip install rapidocr).")
-    lines, confidences = [], []
+    lines, unsure, confidences = [], [], []
     for image in images:
         boxes, confidence = ocr_boxes(image, engine=engine)
-        lines += group_lines(boxes)
+        for row in group_rows(boxes):
+            lines.append(_join(row))
+            if min(b.score for b in row) < UNSURE_BELOW:
+                unsure.append(lines[-1])
         if confidence is not None:
             confidences.append(confidence)
     return Reading(tuple(lines), "ocr", time.time() - start, len(images), engine_name(engine),
-                   float(np.mean(confidences)) if confidences else None)
+                   float(np.mean(confidences)) if confidences else None, tuple(unsure))

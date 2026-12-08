@@ -1,31 +1,49 @@
 """Role-based login (A7).
 
-Four roles, each tied to one side of the table, each allowed only its own pages:
-  salesperson, sales_manager       -> seller side
-  procurement_officer, finance_head -> buyer side
+Twelve roles in two companies, each tied to one side of the table, each allowed only its own pages and steps:
+  selling company: salesperson, sales_manager, credit_controller, legal_manager, director, accounts_receivable
+  buying company:  requester, procurement_officer, purchase_manager, finance_head, stores, accounts_payable
+The salesperson and the procurement officer negotiate (or let their AI do it); the managers decide on borderline deals; the
+others sign off by authority or do their step after the deal (authority.py).
 Passwords are stored as salted PBKDF2 hashes (never in plain text), and repeated wrong passwords lock the
 account for a short time.
 """
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 import time
 from dataclasses import dataclass
 
-ROLES = ("salesperson", "sales_manager", "procurement_officer", "finance_head")
+ROLES = ("salesperson", "sales_manager", "credit_controller", "legal_manager", "director", "accounts_receivable",
+         "requester", "procurement_officer", "purchase_manager", "finance_head", "stores", "accounts_payable")
 ROLE_LABEL = {
     "salesperson": "Salesperson",
     "sales_manager": "Sales Manager",
+    "credit_controller": "Credit Controller",
+    "legal_manager": "Legal Manager",
+    "director": "Director",
+    "accounts_receivable": "Accounts Receivable",
+    "requester": "Requester",
     "procurement_officer": "Procurement Officer",
+    "purchase_manager": "Purchase Manager",
     "finance_head": "Finance Head",
+    "stores": "Stores",
+    "accounts_payable": "Accounts Payable",
 }
-ROLE_SIDE = {"salesperson": "seller", "sales_manager": "seller", "procurement_officer": "buyer", "finance_head": "buyer"}
-ROLE_PAGES = {
+ROLE_SIDE = {"salesperson": "seller", "sales_manager": "seller", "credit_controller": "seller", "legal_manager": "seller",
+             "director": "seller", "accounts_receivable": "seller", "requester": "buyer", "procurement_officer": "buyer",
+             "purchase_manager": "buyer", "finance_head": "buyer", "stores": "buyer", "accounts_payable": "buyer"}
+SELLER_STAFF = tuple(r for r in ROLES if ROLE_SIDE[r] == "seller")
+BUYER_STAFF = tuple(r for r in ROLES if ROLE_SIDE[r] == "buyer")
+ROLE_PAGES = {  # the pages of the old Streamlit app (app.py); the new website's menus are in web/src/lib.js
     "salesperson": ("Seller desk", "Morning digest", "Contract check", "Negotiation room"),
     "sales_manager": ("Approvals", "Dashboard", "Audit log", "Morning digest", "Contract check", "Negotiation room"),
     "procurement_officer": ("My purchases", "Quote reader", "Vendor comparison", "Morning digest", "Contract check", "Negotiation room"),
     "finance_head": ("Approvals", "Quote reader", "Vendor comparison", "Audit log", "Morning digest", "Contract check", "Negotiation room"),
+    **{r: ("Morning digest", "Contract check") for r in ("credit_controller", "legal_manager", "director", "accounts_receivable",
+                                                         "requester", "purchase_manager", "stores", "accounts_payable")},
 }
 MANAGER_FOR_SIDE = {"seller": "sales_manager", "buyer": "finance_head"}
 ITERATIONS = 200_000
@@ -36,6 +54,14 @@ DEMO_USERS = (
     ("salesmgr", "Manoj Shetty", "sales_manager"),
     ("procure", "Priya Nair", "procurement_officer"),
     ("finance", "Rahul Gowda", "finance_head"),
+    ("credit", "Nandini Hegde", "credit_controller"),
+    ("legal", "Arjun Kamath", "legal_manager"),
+    ("director", "Vikram Desai", "director"),
+    ("receivables", "Sneha Kulkarni", "accounts_receivable"),
+    ("requester", "Kiran Kumar", "requester"),
+    ("purchasemgr", "Deepa Iyer", "purchase_manager"),
+    ("stores", "Ravi Naik", "stores"),
+    ("payables", "Lakshmi Prasad", "accounts_payable"),
 )
 
 
@@ -156,8 +182,28 @@ def can_open(role: str, page: str) -> bool:
     return page in ROLE_PAGES.get(role, ())
 
 
+def add_missing_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -> list[str]:
+    """Create the demo users a database made before the new roles does not have yet (random passwords, appended to out_path)."""
+    have = {r[0].lower() for r in con.execute("SELECT username FROM users")}
+    if not have:
+        return []  # an empty database is seeded by seed_demo_users
+    lines, added = [], []
+    for username, full_name, role in DEMO_USERS:
+        if username.lower() not in have:
+            password = secrets.token_urlsafe(9)
+            create_user(con, username, full_name, role, password)
+            lines.append(f"{username:10} {password:14} {ROLE_LABEL[role]}")
+            added.append(username)
+    if lines:
+        if not os.path.exists(out_path):
+            lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""] + lines
+        with open(out_path, "a", encoding="utf8") as f:
+            f.write("\n".join(lines) + "\n")
+    return added
+
+
 def seed_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -> list[str]:
-    """Create the four demo users with random passwords, once. The passwords go to out_path (git ignores it)."""
+    """Create the demo users with random passwords, once. The passwords go to out_path (git ignores it)."""
     if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
         return []
     lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""]
