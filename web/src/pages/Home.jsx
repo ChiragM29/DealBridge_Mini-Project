@@ -86,7 +86,7 @@ export default function Home() {
           <h1 className="mt-1 text-4xl font-semibold">{greeting()}, {user.name.split(" ")[0]}.</h1>
           <p className="mt-2 max-w-2xl text-ink-soft">{next.text}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {next.secondary && <Button variant="ghost" onClick={() => navigate(next.secondary.to)}><next.secondary.icon className="h-4 w-4" />{next.secondary.label}</Button>}
           <Button onClick={() => navigate(next.primary.to)}><next.primary.icon className="h-4 w-4" />{next.primary.label}</Button>
         </div>

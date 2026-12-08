@@ -26,14 +26,14 @@ function DemoStatus() {
   const paused = s.paused?.[s.provider];
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} className={`chip border ${paused ? "border-warn/40 bg-warn/10 text-warn" : "border-gold-300 bg-gold-50 text-gold-600"}`}>
+      <button onClick={() => setOpen(!open)} className={`chip whitespace-nowrap border ${paused ? "border-warn/40 bg-warn/10 text-warn" : "border-gold-300 bg-gold-50 text-gold-600"}`}>
         <MonitorPlay className="h-3.5 w-3.5" /> Demo mode
         {limit && <span className="hidden opacity-80 sm:inline">· Groq {Math.round(used / 1000)}k of {Math.round(limit / 1000)}k today</span>}
         {paused && <span className="hidden sm:inline">· local model speaking</span>}
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="card absolute right-0 top-10 z-40 w-80 p-4 text-sm">
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="card fixed inset-x-3 top-16 z-40 p-4 text-sm sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-80">
             <div className="font-semibold">Demo mode is on</div>
             <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-ink-soft">
               <li>When the AIs meet a situation they have negotiated before, they use the words they wrote then ({s.usage.reused} replies reused since the server started).</li>
@@ -77,14 +77,15 @@ const GROUPS = [
 ];
 const LANGS = [{ id: "en", label: "English" }, { id: "hi", label: "हिन्दी" }, { id: "kn", label: "ಕನ್ನಡ" }];
 
-export function Logo({ light }) {
+// compact: on a phone only the mark is shown (the name comes back from 640 px), so the top bar fits a 360 px screen
+export function Logo({ light, compact }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex shrink-0 items-center gap-2.5" aria-label="DealBridge">
       <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden>
         <rect width="64" height="64" rx="16" fill={light ? "#E3A13B" : "#0F3D33"} />
         <path d="M16 26h26l-7-7M48 38H22l7 7" stroke={light ? "#0F3D33" : "#E3A13B"} strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className={`font-display text-xl font-semibold ${light ? "text-white" : "text-pine-800"}`}>DealBridge</span>
+      <span className={`${compact ? "hidden sm:inline" : ""} font-display text-xl font-semibold ${light ? "text-white" : "text-pine-800"}`}>DealBridge</span>
     </div>
   );
 }
@@ -134,12 +135,12 @@ export default function Shell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-paper-line bg-paper/85 px-5 py-3 backdrop-blur md:px-8">
-          <div className="flex items-center gap-3 md:hidden"><Logo /></div>
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-paper-line bg-paper/85 px-3 py-3 backdrop-blur sm:gap-3 sm:px-5 md:px-8">
+          <div className="flex items-center gap-3 md:hidden"><Logo compact /></div>
           <div className="hidden text-sm text-ink-mute md:block">{user.side === "seller" ? "Seller side" : "Buyer side"} · {user.label}</div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <DemoStatus />
-            <Languages className="h-4 w-4 text-ink-mute" />
+            <Languages className="hidden h-4 w-4 shrink-0 text-ink-mute sm:block" />
             <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-lg border border-paper-line bg-white px-2 py-1 text-sm" title="Language of the deal explanations">
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>

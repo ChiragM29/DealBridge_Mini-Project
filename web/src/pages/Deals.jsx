@@ -132,8 +132,8 @@ export default function Deals() {
           <h1 className="mt-1 text-4xl font-semibold">Deals</h1>
           <p className="mt-1 text-ink-soft">Open a deal to watch the two AIs negotiate, take over your seat, or see why a deal ended the way it did.</p>
         </div>
-        <div className="flex gap-2">
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-mute" /><input className="input w-56 pl-9" placeholder="Search deals" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="flex flex-wrap gap-2">
+          <div className="relative w-full sm:w-auto"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-mute" /><input className="input w-full pl-9 sm:w-56" placeholder="Search deals" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           {canStart && <Button onClick={() => setParams({ new: "1" })}><Plus className="h-4 w-4" /> New purchase request</Button>}
         </div>
       </div>
