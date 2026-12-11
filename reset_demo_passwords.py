@@ -1,37 +1,34 @@
-"""Give the four demo users passwords that are easy to type on a phone: three plain lowercase words joined by hyphens, for example "olive-cloud-tiger".
+"""Give the twelve starting accounts very simple passwords: the username followed by 123 (sales -> sales123), so nothing has to be looked up.
 
-The random passwords made when the database was first created (12 characters, mixed case, with - and _) are hard to type on a phone. This writes new ones to
-demo_users.txt (git-ignored) and nothing else; it never prints them. They are for a demonstration on a private Wi-Fi, not for real accounts: three words from a
-short list are easy to guess, and the lock after five wrong tries is the only protection against that.
+A new database starts with random passwords, which are hard to type. This sets the simple ones on the starting accounts this database has (people added on the
+Admin page keep their own passwords), lets those accounts straight in (no "choose your own password first"), writes the list to demo_users.txt (git-ignored)
+and never prints the passwords. They are for your own computer or a private Wi-Fi, not for a copy on the internet: anyone who knows the pattern can log in, and
+the lock after five wrong tries does not help against that. That is why a new database, such as the one a copy put online makes for itself, still starts
+with random passwords.
 
     python reset_demo_passwords.py            # uses dealbridge.db (or DEALBRIDGE_DB)
 """
 import os
-import secrets
 
 import auth
 import db
 
-WORDS = ("amber apple arrow badge basil beach berry birch blue bread brick cabin camel candy cedar chair cherry cloud clover coral cotton daisy dawn delta eagle ember "
-         "falcon fern field flame forest frost garden ginger glass grape green harbor hazel honey iris island ivory jade jungle kiwi lake lemon lilac lime lotus maple "
-         "marble meadow melon mint moon mango navy ocean olive orange otter panda pearl pepper pine plum pond poppy quartz rabbit raven river robin rose ruby saffron "
-         "sage sand silver sky spring star stone sugar sunny tiger tulip velvet violet walnut willow winter yellow zebra").split()
 
-
-def easy_password() -> str:
-    return "-".join(secrets.choice(WORDS) for _ in range(3))
+def simple_password(username: str) -> str:
+    """The username followed by 123. Every starting account's is at least 8 characters long, so it passes the site's own password rule."""
+    return f"{username}123"
 
 
 def reset(con, out_path: str = "demo_users.txt") -> list[str]:
-    """Set a new easy password for each demo user that exists, and write the file. Returns the usernames changed."""
-    lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""]
+    """Set the simple password on each starting account that exists, and write the file. Returns the usernames changed."""
+    lines = ["DealBridge starting accounts (this file is git-ignored; delete it when you no longer need it)", ""]
     changed = []
     for username, _, role in auth.DEMO_USERS:
         if auth.get_user(con, username) is None:
             continue
-        password = easy_password()
-        con.execute("UPDATE users SET password_hash = ? WHERE lower(username) = lower(?)", (auth.hash_password(password), username))
-        lines.append(f"{username:10} {password:22} {auth.ROLE_LABEL[role]}")
+        password = simple_password(username)
+        con.execute("UPDATE users SET password_hash = ?, must_change = 0 WHERE lower(username) = lower(?)", (auth.hash_password(password), username))
+        lines.append(f"{username:12} {password:16} {auth.ROLE_LABEL[role]}")
         changed.append(username)
     con.commit()
     with open(out_path, "w", encoding="utf8") as f:
@@ -41,13 +38,13 @@ def reset(con, out_path: str = "demo_users.txt") -> list[str]:
 
 def main() -> None:
     path = os.getenv("DEALBRIDGE_DB", "dealbridge.db")
-    con = db.connect(path)
+    con = db.init_db(path)  # an older database gets its new columns first
     try:
         changed = reset(con)
     finally:
         con.close()
-    print("New easy passwords written to demo_users.txt for:", ", ".join(changed) or "nobody (no demo users in this database)")
-    print("Open that file to read them. Restart the web app so any lock-out is cleared.")
+    print("Simple passwords set and written to demo_users.txt for:", ", ".join(changed) or "nobody (no starting accounts in this database)")
+    print("Restart the web app if someone was locked out after wrong tries.")
 
 
 if __name__ == "__main__":

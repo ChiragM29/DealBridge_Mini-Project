@@ -122,7 +122,7 @@ _SPACES: dict = {}
 
 
 def space(side: str, s: Scenario, policy=None) -> Space:
-    policy = policy if policy is not None else (SellerPolicy() if side == "seller" else BuyerPolicy())
+    policy = policy if policy is not None else (rules.seller_policy() if side == "seller" else rules.buyer_policy())
     key = (side, s, repr(policy))
     if key not in _SPACES:
         if len(_SPACES) > 200:

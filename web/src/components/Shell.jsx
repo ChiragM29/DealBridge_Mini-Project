@@ -1,51 +1,63 @@
-// The frame around every page after login: the sidebar (only the pages this role may open), the top bar, and page transitions.
+// The frame around every page after login: the sidebar (only the pages this role may open, and the Admin page for the company's
+// administrators), the top bar, and page transitions.
 import { AnimatePresence, motion } from "framer-motion";
-import { ClipboardCheck, ClipboardList, FileSearch, FileText, Handshake, Languages, LineChart, LogOut, MonitorPlay, ScrollText, ShieldCheck, Store, Sun } from "lucide-react";
+import { ClipboardCheck, ClipboardList, Cpu, FileSearch, FileText, GraduationCap, Handshake, Languages, LineChart, LogOut, ScrollText, Settings2, ShieldCheck, Store, Sun, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
-import { api, ROLE_NAV } from "../lib";
+import { companyName, useAuth } from "../auth";
+import { ROLE_NAV } from "../lib";
 import { Avatar } from "./ui";
 
-// Demo mode (python serve_web.py): what it changes, how much of Groq's free daily limit is used, and whether the local model
-// is standing in. Shown on every page so it is always clear how the AIs are speaking.
-function DemoStatus() {
-  const [h, setH] = useState(null);
+// How the AIs are speaking, shown only when there is something to know: practice mode (python serve_web.py --demo, for rehearsing),
+// or the local model standing in because Groq's free daily limit is used up or Groq cannot be reached.
+function ModelStatus() {
+  const { health: h, refreshHealth } = useAuth();
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const load = () => api("/api/health").then(setH).catch(() => {});
-    load();
-    const t = setInterval(load, 15000);
+    const t = setInterval(refreshHealth, 15000);
     return () => clearInterval(t);
   }, []);
-  if (!h?.demo_mode) return null;
-  const s = h.llm;
+  const s = h?.llm;
+  if (!s) return null;
+  const paused = s.paused?.[s.provider];
+  const practice = h.demo_mode;
+  if (!practice && !paused) return null; // the real system with Groq answering: nothing to say
   const used = s.today?.[s.provider]?.tokens || 0;
   const limit = s.daily_tokens;
   const share = limit ? Math.min(1, used / limit) : 0;
-  const paused = s.paused?.[s.provider];
+  const local = `the local model${s.fallback ? ` (${s.fallback})` : ""}`;
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className={`chip whitespace-nowrap border ${paused ? "border-warn/40 bg-warn/10 text-warn" : "border-gold-300 bg-gold-50 text-gold-600"}`}>
-        <MonitorPlay className="h-3.5 w-3.5" /> Demo mode
-        {limit && <span className="hidden opacity-80 sm:inline">· Groq {Math.round(used / 1000)}k of {Math.round(limit / 1000)}k today</span>}
-        {paused && <span className="hidden sm:inline">· local model speaking</span>}
+        {practice ? <><GraduationCap className="h-3.5 w-3.5" /> Practice mode</> : <><Cpu className="h-3.5 w-3.5" /> Local model speaking</>}
+        {practice && limit && <span className="hidden opacity-80 sm:inline">· Groq {Math.round(used / 1000)}k of {Math.round(limit / 1000)}k today</span>}
+        {practice && paused && <span className="hidden sm:inline">· local model speaking</span>}
       </button>
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="card fixed inset-x-3 top-16 z-40 p-4 text-sm sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-80">
-            <div className="font-semibold">Demo mode is on</div>
-            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-ink-soft">
-              <li>When the AIs meet a situation they have negotiated before, they use the words they wrote then ({s.usage.reused} replies reused since the server started).</li>
-              <li>A refused message is rewritten once at most, then the safe fallback message is sent.</li>
-              <li>If Groq's daily limit is used up or Groq cannot be reached, the local model{s.fallback ? ` (${s.fallback})` : ""} speaks instead.</li>
-            </ul>
-            {paused && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-xs text-warn">Groq is paused because {paused}: the local model is speaking, so turns are slower.</p>}
+            {practice ? (
+              <>
+                <div className="font-semibold">Practice mode is on</div>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-ink-soft">
+                  <li>For rehearsing a presentation: the starting accounts can log in with one click.</li>
+                  <li>When the AIs meet a situation they have negotiated before, they use the words they wrote then ({s.usage?.reused ?? 0} replies reused since the server started).</li>
+                  <li>A refused message is rewritten once at most, then the safe fallback message is sent.</li>
+                  <li>If Groq's daily limit is used up or Groq cannot be reached, {local} speaks instead.</li>
+                </ul>
+                {paused && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-xs text-warn">Groq is paused because {paused}: {local} is speaking, so turns are slower.</p>}
+              </>
+            ) : (
+              <>
+                <div className="font-semibold">The local model is speaking</div>
+                <p className="mt-2 text-xs leading-relaxed text-ink-soft">Groq is paused because {paused}, so {local} on this computer writes the AIs' words. Turns are slower; every offer is checked against the rules the same way.</p>
+              </>
+            )}
             {limit && (
               <div className="mt-3">
                 <div className="flex justify-between text-xs"><span className="text-ink-mute">Groq tokens used today</span><span className="font-semibold tabular-nums">{used.toLocaleString("en-IN")} of {limit.toLocaleString("en-IN")}</span></div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-deep"><div className={`h-full rounded-full ${share < 0.6 ? "bg-go" : share < 0.9 ? "bg-warn" : "bg-stop"}`} style={{ width: `${share * 100}%` }} /></div>
-                <p className="mt-1 text-[11px] text-ink-mute">Counted by DealBridge on this laptop today; other apps using the same key are not included.</p>
+                <p className="mt-1 text-[11px] text-ink-mute">Counted by DealBridge on this computer today; other apps using the same key are not included.</p>
               </div>
             )}
           </motion.div>
@@ -66,6 +78,8 @@ const NAV = {
   vendors: { to: "/app/vendors", label: "Vendors", icon: Store },
   contracts: { to: "/app/contracts", label: "Contract check", icon: FileText },
   survey: { to: "/app/survey", label: "Classmate survey", icon: ClipboardCheck },
+  admin: { to: "/app/admin", label: "Admin", icon: Settings2 },
+  account: { to: "/app/account", label: "My account", icon: UserRound },
 };
 // The sidebar follows the order of a deal, so the pages are found where they are used.
 const GROUPS = [
@@ -74,6 +88,7 @@ const GROUPS = [
   { title: "2 · Negotiate", items: ["deals"] },
   { title: "3 · Approve", items: ["approvals"] },
   { title: "4 · Close and track", items: ["insights", "audit", "survey"] },
+  { title: "Your company", items: ["admin"] },
 ];
 const LANGS = [{ id: "en", label: "English" }, { id: "hi", label: "हिन्दी" }, { id: "kn", label: "ಕನ್ನಡ" }];
 
@@ -91,11 +106,13 @@ export function Logo({ light, compact }) {
 }
 
 export default function Shell() {
-  const { user, logout, lang, setLang } = useAuth();
+  const { user, logout, lang, setLang, health } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const allowed = ROLE_NAV[user.role] || [];
+  // a temporary password from the administrator: only My account until the person chooses their own
+  const allowed = user.must_change ? [] : [...(ROLE_NAV[user.role] || []), ...(user.is_admin ? ["admin"] : [])];
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((k) => allowed.includes(k)).map((k) => NAV[k]) })).filter((g) => g.items.length);
+  const out = async () => { await logout(); navigate("/login"); };
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-pine-800 px-4 py-6 text-pine-100 md:flex">
@@ -121,37 +138,41 @@ export default function Shell() {
           ))}
         </nav>
         <div className="rounded-2xl bg-white/5 p-3">
-          <div className="flex items-center gap-3">
+          <NavLink to="/app/account" className="flex items-center gap-3 rounded-xl p-1 transition hover:bg-white/5" title="My account">
             <Avatar name={user.name} tint="bg-gold-400 text-pine-900" />
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-white">{user.name}</div>
-              <div className="truncate text-xs text-pine-200">{user.label}</div>
+              <div className="truncate text-xs text-pine-200">{user.label}{user.is_admin ? " · administrator" : ""}</div>
             </div>
+          </NavLink>
+          <div className="mt-2 grid grid-cols-2 gap-1">
+            <NavLink to="/app/account" className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs text-pine-200 hover:bg-white/10 hover:text-white"><UserRound className="h-3.5 w-3.5" /> My account</NavLink>
+            <button onClick={out} className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs text-pine-200 hover:bg-white/10 hover:text-white"><LogOut className="h-3.5 w-3.5" /> Log out</button>
           </div>
-          <button onClick={async () => { await logout(); navigate("/login"); }} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-1.5 text-xs text-pine-200 hover:bg-white/10 hover:text-white">
-            <LogOut className="h-3.5 w-3.5" /> Log out
-          </button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-paper-line bg-paper/85 px-3 py-3 backdrop-blur sm:gap-3 sm:px-5 md:px-8">
           <div className="flex items-center gap-3 md:hidden"><Logo compact /></div>
-          <div className="hidden text-sm text-ink-mute md:block">{user.side === "seller" ? "Seller side" : "Buyer side"} · {user.label}</div>
+          <div className="hidden text-sm text-ink-mute md:block">{companyName(health, user.side)} · {user.label}</div>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <DemoStatus />
+            <ModelStatus />
             <Languages className="hidden h-4 w-4 shrink-0 text-ink-mute sm:block" />
             <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-lg border border-paper-line bg-white px-2 py-1 text-sm" title="Language of the deal explanations">
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
-            <button onClick={async () => { await logout(); navigate("/login"); }} className="rounded-lg p-1.5 text-ink-mute hover:bg-pine-50 md:hidden" title="Log out"><LogOut className="h-4 w-4" /></button>
+            <NavLink to="/app/account" className="rounded-lg p-1.5 text-ink-mute hover:bg-pine-50 md:hidden" title="My account"><UserRound className="h-4 w-4" /></NavLink>
+            <button onClick={out} className="rounded-lg p-1.5 text-ink-mute hover:bg-pine-50 md:hidden" title="Log out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
-        <nav className="flex gap-1 overflow-x-auto border-b border-paper-line bg-white px-3 py-2 md:hidden">
-          {groups.flatMap((g) => g.items).map(({ to, label, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium ${isActive ? "bg-pine-700 text-white" : "text-ink-soft"}`}>{label}</NavLink>
-          ))}
-        </nav>
+        {groups.length > 0 && (
+          <nav className="flex gap-1 overflow-x-auto border-b border-paper-line bg-white px-3 py-2 md:hidden">
+            {groups.flatMap((g) => g.items).map(({ to, label, end }) => (
+              <NavLink key={to} to={to} end={end} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium ${isActive ? "bg-pine-700 text-white" : "text-ink-soft"}`}>{label}</NavLink>
+            ))}
+          </nav>
+        )}
         <main className="flex-1 overflow-x-hidden px-5 py-6 md:px-8 md:py-8">
           {/* each page slides in; no exit animation, so a new page never waits for the old one to leave */}
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>

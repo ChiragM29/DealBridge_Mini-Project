@@ -1,12 +1,12 @@
 // Step 1, Prepare. The seller tries offers before making them (margin, rules, the three models, the customer's history);
-// the buyer sees the limits it negotiates within and the tools to check vendors before money is spent.
+// the buyer sees the limits it negotiates within and, if their role opens them, the tools to check vendors before money is spent.
 import { motion } from "framer-motion";
 import { Brain, FileSearch, FileText, History, Lock, Store, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { MarginCurve } from "../../components/charts";
 import { Badge, Card, colorTone, HealthDial } from "../../components/ui";
-import { api, rupees, short, terms } from "../../lib";
+import { api, ROLE_NAV, rupees, short, terms } from "../../lib";
 
 const pct = (x, d = 0) => (x == null ? "–" : `${(x * 100).toFixed(d)}%`);
 
@@ -107,16 +107,16 @@ function SellerPrep({ deal }) {
   );
 }
 
-function BuyerPrep({ deal }) {
+function BuyerPrep({ deal, user }) {
   const p = deal.private || {};
   const need = Math.max(0, 1 - ((p.budget || 0) - (p.one_time_fees || 0)) / deal.list_value);
   const tools = [
     { to: "/app/quotes", icon: FileSearch, title: "Read vendor quotations", text: "Upload PDFs or photos; hidden fees are found and the real totals compared." },
     { to: "/app/vendors", icon: Store, title: "Compare vendors", text: "Let Rohan negotiate with several vendors at once and pick the cheapest safe one." },
     { to: "/app/contracts", icon: FileText, title: "Check the contract", text: "Find risky clauses before you sign: open-ended charges, payment terms, penalties." },
-  ];
+  ].filter((x) => (ROLE_NAV[user.role] || []).includes(x.to.split("/")[2])); // only the pages this person's role opens
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+    <div className={`grid gap-6 ${tools.length ? "lg:grid-cols-[1fr_1.2fr]" : "max-w-xl"}`}>
       <Card className="p-6">
         <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-gold-600" /><span className="label">Only your side sees this</span></div>
         <h3 className="mt-2 text-2xl font-semibold">Your limits for this purchase</h3>
@@ -129,21 +129,23 @@ function BuyerPrep({ deal }) {
           <div className="mt-1 text-xs text-pine-200">counting the one-time fees. Rohan also keeps payment at 45 days or more and the advance at 20% or less (rules B1, B3, B4).</div>
         </motion.div>
       </Card>
-      <div className="space-y-4">
-        <div className="label">Before you negotiate</div>
-        {tools.map((x, i) => (
-          <motion.div key={x.to} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08 }}>
-            <Link to={x.to} className="card flex items-start gap-4 p-5 transition hover:border-pine-200 hover:shadow-lift">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-50 text-pine-700"><x.icon className="h-5 w-5" /></span>
-              <span><span className="block font-semibold">{x.title}</span><span className="text-sm text-ink-soft">{x.text}</span></span>
-            </Link>
-          </motion.div>
-        ))}
-      </div>
+      {tools.length > 0 && (
+        <div className="space-y-4">
+          <div className="label">Before you negotiate</div>
+          {tools.map((x, i) => (
+            <motion.div key={x.to} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08 }}>
+              <Link to={x.to} className="card flex items-start gap-4 p-5 transition hover:border-pine-200 hover:shadow-lift">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine-50 text-pine-700"><x.icon className="h-5 w-5" /></span>
+                <span><span className="block font-semibold">{x.title}</span><span className="text-sm text-ink-soft">{x.text}</span></span>
+              </Link>
+            </motion.div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 export default function Prepare({ deal, user }) {
-  return user.side === "seller" ? <SellerPrep deal={deal} /> : <BuyerPrep deal={deal} />;
+  return user.side === "seller" ? <SellerPrep deal={deal} /> : <BuyerPrep deal={deal} user={user} />;
 }

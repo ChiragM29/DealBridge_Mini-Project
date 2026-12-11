@@ -14,6 +14,9 @@ export async function api(path, { method = "GET", body, form } = {}) {
       const j = await res.json();
       msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
     } catch { /* not JSON */ }
+    // "Please log in" or "not allowed": this tab's login may have ended or changed to someone else, so auth.jsx asks the server who is
+    // logged in now. A wrong password at the login is not that.
+    if ((res.status === 401 || res.status === 403) && path !== "/api/login" && path !== "/api/me") window.dispatchEvent(new Event("db:recheck-login"));
     const err = new Error(msg);
     err.status = res.status;
     throw err;
@@ -31,6 +34,9 @@ export function short(x) {
   if (Math.abs(x) >= 1e5) return `Rs ${(x / 1e5).toFixed(1)} L`;
   return rupees(x);
 }
+
+// An amount as the company's rules say it: Rs 15 lakh, Rs 2.5 lakh (for the sign-off amounts set on the Admin page)
+export const lakh = (x) => (x == null ? "–" : `Rs ${+(x / 1e5).toFixed(2)} lakh`);
 
 export function terms(o) {
   if (!o) return "";

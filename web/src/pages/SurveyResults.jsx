@@ -58,7 +58,7 @@ export default function SurveyResults() {
         <div className="text-right"><div className="font-display text-5xl font-semibold">{r.responses}</div><div className="text-xs text-ink-mute">answers so far</div></div>
       </Card>
 
-      {r.responses === 0 ? <Empty icon={ClipboardCheck} title="No answers yet.">After a demo, ask classmates to open the survey link. Their ratings appear here within seconds.</Empty> : (
+      {r.responses === 0 ? <Empty icon={ClipboardCheck} title="No answers yet.">After a presentation, ask classmates to open the survey link. Their ratings appear here within seconds.</Empty> : (
         <>
           <Card className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">

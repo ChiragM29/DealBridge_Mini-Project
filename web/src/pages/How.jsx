@@ -15,7 +15,7 @@ const LAYERS = [
 export default function How() {
   return (
     <div className="grain min-h-screen">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5"><Link to="/"><Logo /></Link><Link to="/login" className="rounded-xl bg-pine-700 px-4 py-2 text-sm font-medium text-white">Try the demo</Link></header>
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5"><Link to="/"><Logo /></Link><Link to="/login" className="rounded-xl bg-pine-700 px-4 py-2 text-sm font-medium text-white">Log in</Link></header>
       <main className="mx-auto max-w-5xl px-5 pb-20 pt-6">
         <h1 className="text-5xl font-semibold">How DealBridge works</h1>
         <p className="mt-4 max-w-2xl text-lg text-ink-soft">Every message in a negotiation goes through the same five layers, in this order.</p>
@@ -28,7 +28,7 @@ export default function How() {
           ))}
         </div>
         <p className="mt-10 text-sm text-ink-mute">Built with free tools: Python, FastAPI, LangGraph, ChromaDB, scikit-learn, React, Tailwind CSS and Framer Motion.</p>
-        <Link to="/login" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-pine-700 px-6 py-3 font-medium text-white shadow-lift">Try the live demo <ArrowRight className="h-4 w-4" /></Link>
+        <Link to="/login" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-pine-700 px-6 py-3 font-medium text-white shadow-lift">Log in to DealBridge <ArrowRight className="h-4 w-4" /></Link>
       </main>
     </div>
   );

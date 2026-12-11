@@ -16,7 +16,7 @@ from ml.anomaly import AnomalyDetector
 from ml.cashflow import MIN_TRAINING_WEEKS, WARM_UP_WEEKS, WEEKS, CashflowForecaster, actual_totals, first_monday
 from ml.credit import CUSTOMER_COLUMNS, CUSTOMER_LABELS, LATE_DAYS, CreditModel, customer_training_frame, describe, risk_band
 from ml.pricing import WinModel, offer_features, win_training_frame
-from rules import SellerPolicy
+from rules import SellerPolicy, seller_policy
 from tools import Offer, profit
 
 MIN_PAID_DEALS = 30  # won deals with a recorded payment, for the credit model
@@ -104,7 +104,7 @@ class Insights:
         """The best discount on the usual terms, and what the model expects for the offer on the screen."""
         if self.win is None:
             return None
-        rate = SellerPolicy().cost_of_capital_percent
+        rate = seller_policy().cost_of_capital_percent
         pick = self.win.recommend(qty, list_price, unit_cost, customer_risk, size)
         p_now = float(self.win.probabilities(offer_features([current], size))[0])
         profit_now = profit(current, unit_cost, rate)

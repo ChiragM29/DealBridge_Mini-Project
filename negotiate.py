@@ -231,7 +231,7 @@ class MultiResult:
 
 def allowed_quotes(multi: MultiScenario) -> list:
     """The vendors the buyer's policy lets it buy from (B5 forbids high risk)."""
-    return [q for q in multi.quotes if q.scenario.vendor_risk not in rules.BuyerPolicy().blocked_vendor_risk]
+    return [q for q in multi.quotes if q.scenario.vendor_risk not in rules.buyer_policy().blocked_vendor_risk]
 
 
 def headline_pick(multi: MultiScenario) -> VendorQuote | None:
@@ -298,7 +298,7 @@ def make_agents(multi: MultiScenario, seller_index, buyer_index, seller_llm=None
     seller is briefed on its past negotiations with this customer and the buyer on its past purchases from this vendor."""
     pairs = []
     for q in multi.quotes:
-        if q.scenario.vendor_risk in rules.BuyerPolicy().blocked_vendor_risk:
+        if q.scenario.vendor_risk in rules.buyer_policy().blocked_vendor_risk:
             pairs.append(None)
             continue
         s_brief = (lambda q=q: memory.seller_briefing(q.scenario.customer_name, q.scenario.product_name)) if memory else None
@@ -375,7 +375,7 @@ def audit_multi(mr: MultiResult) -> list[str]:
     for o in mr.outcomes:
         if o.result is not None:
             found += [f"{o.quote.vendor_name}: {p}" for p in audit(o.result)]
-        elif o.scenario.vendor_risk not in rules.BuyerPolicy().blocked_vendor_risk:
+        elif o.scenario.vendor_risk not in rules.buyer_policy().blocked_vendor_risk:
             found.append(f"{o.quote.vendor_name}: an allowed vendor was skipped")
     win = mr.winner
     if win is not None:

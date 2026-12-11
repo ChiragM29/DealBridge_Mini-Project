@@ -18,7 +18,7 @@ export default function Insights() {
       <motion.div variants={fadeUp}>
         <div className="label">Step 4 · Close and track</div>
         <h1 className="mt-1 text-4xl font-semibold">Insights</h1>
-        <p className="mt-1 text-ink-soft">All deals in the system: the sample history plus the ones negotiated here.</p>
+        <p className="mt-1 text-ink-soft">All deals in the system: the past deals loaded at set-up plus the ones negotiated here.</p>
       </motion.div>
       <motion.div variants={fadeUp} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Win rate" value={k.win_rate * 100} format={(v) => `${v.toFixed(0)}%`} icon={CheckCircle2} tone="go" hint={`${k.won} won, ${k.lost} lost`} />

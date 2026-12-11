@@ -49,7 +49,7 @@ export default function Vendors() {
     api("/api/meta").then((m) => {
       setMeta(m);
       const laptop = m.products.find((p) => p.name === "Business laptop") || m.products[0];
-      setF((x) => ({ ...x, customer_id: m.customers[0]?.id, product_id: laptop.id }));
+      setF((x) => ({ ...x, customer_id: m.buyer_company?.id || m.customers[0]?.id, product_id: laptop?.id }));
       setChosen(m.vendors.filter((v) => v.risk !== "high").slice(0, 3).map((v) => v.name));
     });
   }, []);
@@ -70,7 +70,8 @@ export default function Vendors() {
       {!meta ? <div className="skeleton mt-6 h-80" /> : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[380px_1fr]">
           <Card className="h-fit space-y-4 p-5">
-            <Field label="Your company"><select className="input" value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="Your company">{meta.buyer_company ? <div className="input bg-paper-deep">{meta.buyer_company.name}</div>
+              : <select className="input" value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
             <Field label="Product"><select className="input" value={f.product_id} onChange={set("product_id")}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
             <div className="grid grid-cols-2 gap-3"><Field label="Quantity"><input className="input" type="number" value={f.qty} onChange={set("qty")} /></Field><Field label="Budget"><input className="input" type="number" value={f.budget} onChange={set("budget")} /></Field></div>
             <div>

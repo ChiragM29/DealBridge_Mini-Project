@@ -118,7 +118,7 @@ export default function Approve({ deal, onDeal }) {
         <p className="mt-1 text-sm text-ink-soft">{state.text}</p>
         <div className="mt-4 rounded-xl bg-paper px-4 py-3 text-sm"><span className="text-ink-mute">Agreed terms: </span><b>{terms(deal.final_offer)}</b></div>
         {deal.explanation && <div className="mt-4"><div className="label">The explanation for your side</div><p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-soft">{deal.explanation}</p></div>}
-        {waitingMine && (isManager ? <Decide deal={deal} onDeal={onDeal} what="the deal" /> : <p className="mt-4 text-sm text-ink-mute">Log in as the {MANAGER_NAME[side]} to decide.</p>)}
+        {waitingMine && (isManager ? <Decide deal={deal} onDeal={onDeal} what="the deal" /> : <p className="mt-4 text-sm text-ink-mute">The {MANAGER_NAME[side]} decides this.</p>)}
         {!waitingMine && deal.status === "waiting_for_manager" && <p className="mt-4 text-sm text-ink-mute">Your side is done; the other company's manager still has to approve it.</p>}
         {deal.workflow && deal.status !== "waiting_for_manager" && deal.status !== "rejected_by_manager" && <SignOffs deal={deal} onDeal={onDeal} />}
       </Card>

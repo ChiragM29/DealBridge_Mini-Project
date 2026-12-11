@@ -123,7 +123,7 @@ export default function Close({ deal, onDeal }) {
           </div>
           {user.side === "seller" && <p className="mt-3 text-xs text-ink-mute">{deal.paid ? "Paid in full: the balance has left \"Money still to come in\" and its reminders have stopped." : `The balance of ${short(price - adv)} now shows under "Money still to come in", with reminders before it is due.`}</p>}
         </Card>
-        <Link to="/survey" target="_blank" className="card block p-5 text-sm transition hover:border-pine-200"><b>Watching a demo?</b> <span className="text-ink-soft">Tell us in one minute how human the negotiation felt.</span></Link>
+        <Link to="/survey" target="_blank" className="card block p-5 text-sm transition hover:border-pine-200"><b>How did it feel?</b> <span className="text-ink-soft">Tell us in one minute how human the negotiation felt.</span></Link>
       </div>
       {deal.workflow && deal.fulfilment?.length > 0 && <Track deal={deal} onDeal={onDeal} />}
     </div>

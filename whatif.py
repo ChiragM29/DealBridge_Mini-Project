@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import rules
 import tools
-from rules import SellerPolicy
+from rules import SellerPolicy, seller_policy
 from scenarios import Scenario
 from scoring import Health, buyer_health, seller_health
 from tools import Offer
@@ -42,7 +42,7 @@ def _offer(s: Scenario, discount: float, advance: float, days: int, freebies: fl
 
 def seller_what_if(s: Scenario, discount: float, advance: float, days: int, freebies: float = 0.0) -> SellerWhatIf:
     o = _offer(s, discount, advance, days, freebies)
-    rate = SellerPolicy().cost_of_capital_percent
+    rate = seller_policy().cost_of_capital_percent
     closest = rules.repair_seller_offer(o, s.unit_cost, s.customer_risk)
     return SellerWhatIf(
         offer=o,

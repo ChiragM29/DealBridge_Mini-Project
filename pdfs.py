@@ -19,7 +19,8 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 import company
 import tools
-from rules import SellerPolicy
+from rules import SellerPolicy, seller_policy
+from xml.sax.saxutils import escape as esc
 from scenarios import Scenario
 from scoring import Approval
 from tools import Offer
@@ -77,12 +78,13 @@ def _terms(offer: Offer, s: Scenario) -> list:
             _table(money, [120 * mm, 54 * mm], header=False)]
 
 
-def quotation_pdf(deal_id: int, offer: Offer, s: Scenario, seller: str = company.SELLER["name"], on: date | None = None, valid_days: int = 15) -> bytes:
+def quotation_pdf(deal_id: int, offer: Offer, s: Scenario, seller: str | None = None, on: date | None = None, valid_days: int = 15) -> bytes:
     """The quotation the buyer may see. No cost, margin or anything else private to the seller is on it."""
+    seller = seller or company.SELLER["name"]
     st = getSampleStyleSheet()
     on = on or date.today()
     flow = [Paragraph(f"<font color='#0F3D33'><b>Quotation Q-{deal_id}</b></font>", st["Title"]),
-            Paragraph(f"From: {seller}<br/>To: {s.customer_name}<br/>Date: {on:%d %b %Y}. Valid for {valid_days} days.", st["Normal"]), Spacer(1, 5 * mm)]
+            Paragraph(f"From: {esc(seller)}<br/>To: {esc(s.customer_name)}<br/>Date: {on:%d %b %Y}. Valid for {valid_days} days.", st["Normal"]), Spacer(1, 5 * mm)]
     flow += _terms(offer, s)
     flow += [Spacer(1, 5 * mm), Paragraph("Taxes (GST) are not included and are charged as applicable. The terms above were agreed in negotiation "
                                           f"deal {deal_id}.", st["Normal"])]
@@ -93,7 +95,7 @@ def deal_summary_pdf(deal_id: int, offer: Offer, s: Scenario, approval: Approval
                      on: date | None = None) -> bytes:
     """The seller's internal record of the deal: the terms plus the private figures. Confidential."""
     st = getSampleStyleSheet()
-    rate = SellerPolicy().cost_of_capital_percent
+    rate = seller_policy().cost_of_capital_percent
     on = on or date.today()
     figures = [["Profit margin (after discount, free extras and the cost of waiting for payment)", f"{tools.margin_percent(offer, s.unit_cost, rate):.1f}%"],
                ["Profit", rupees(tools.profit(offer, s.unit_cost, rate))],
@@ -105,7 +107,7 @@ def deal_summary_pdf(deal_id: int, offer: Offer, s: Scenario, approval: Approval
     if fairness_band:
         figures.append(["Fairness", fairness_band])
     flow = [Paragraph(f"<font color='#0F3D33'><b>Deal summary, deal {deal_id}</b></font>", st["Title"]),
-            Paragraph(f"CONFIDENTIAL: the seller's internal figures. Customer: {s.customer_name}. Date: {on:%d %b %Y}.", st["Normal"]), Spacer(1, 5 * mm)]
+            Paragraph(f"CONFIDENTIAL: the seller's internal figures. Customer: {esc(s.customer_name)}. Date: {on:%d %b %Y}.", st["Normal"]), Spacer(1, 5 * mm)]
     flow += _terms(offer, s)
     flow += [Spacer(1, 5 * mm), _table(figures, [120 * mm, 54 * mm], header=False)]
     if approval is not None and approval.health.reasons:
@@ -157,12 +159,15 @@ def _parties(left: tuple[str, str], right: tuple[str, str]) -> Table:
 
 
 def _seller_block() -> str:
-    c = company.SELLER
-    return f"{c['name']}<br/>{c['address']}<br/>GSTIN {c['gstin']}<br/>{c['email']}"
+    """The seller's name, address, GSTIN and email; a field the company left empty on the Admin page is left out."""
+    c = {k: esc(str(v).strip()).replace("\n", "<br/>") for k, v in company.SELLER.items()}
+    return "<br/>".join(x for x in (c["name"], c["address"], f"GSTIN {c['gstin']}" if c["gstin"] else "", c["email"]) if x)
 
 
-def _fiction(st) -> Paragraph:
-    return Paragraph(f"<font size='7' color='#6B7B75'>{company.FICTION_NOTE}</font>", st["Normal"])
+def _fiction(st):
+    """The fiction note while the built-in company is in use (company.fiction_note); nothing once a company has its own letterhead."""
+    note = company.fiction_note()
+    return Paragraph(f"<font size='7' color='#6B7B75'>{note}</font>", st["Normal"]) if note else Spacer(1, 0)
 
 
 def purchase_order_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on: date, buyer_city: str = "", requisition: str = "") -> bytes:
@@ -171,7 +176,7 @@ def purchase_order_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on:
     refs = f"Negotiation: deal {deal_id}. Quotation: Q-{deal_id}." + (f" Requisition: {requisition}." if requisition else "")
     flow = [Paragraph(f"<font color='#0F3D33'><b>Purchase Order {number}</b></font>", st["Title"]),
             Paragraph(f"Date: {on:%d %b %Y}. {refs}", st["Normal"]), Spacer(1, 4 * mm),
-            _parties(("Buyer", f"{s.customer_name}<br/>{company.buyer_address(buyer_city)}"), ("Supplier", _seller_block())),
+            _parties(("Buyer", f"{esc(s.customer_name)}<br/>{company.buyer_address(buyer_city, s.customer_name)}"), ("Supplier", _seller_block())),
             Spacer(1, 5 * mm)]
     flow += _terms(offer, s)
     terms = ["Delivery: within 15 days of this order, to the buyer's address, with a delivery challan.",
@@ -181,7 +186,7 @@ def purchase_order_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on:
              "note and the invoice.",
              "GST is charged extra as applicable. Warranty as per the manufacturer."]
     flow += [Spacer(1, 5 * mm), Paragraph("<b>Terms</b>", st["Normal"])] + [Paragraph(f"&bull; {t}", st["Normal"]) for t in terms]
-    flow += [Spacer(1, 10 * mm), Paragraph(f"For {s.customer_name}: authorised signatory (Procurement)", st["Normal"]), Spacer(1, 8 * mm), _fiction(st)]
+    flow += [Spacer(1, 10 * mm), Paragraph(f"For {esc(s.customer_name)}: authorised signatory (Procurement)", st["Normal"]), Spacer(1, 8 * mm), _fiction(st)]
     return _doc(f"Purchase Order {number}", flow)
 
 
@@ -195,7 +200,7 @@ def tax_invoice_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on: da
     total = taxable + cgst + sgst
     advance = goods * offer.advance_percent / 100 * (1 + company.GST_PERCENT / 100)
     rows = [["Description", "HSN", "Qty", "Rate", "Taxable value"],
-            [f"{s.product_name} ({offer.discount_percent:g}% discount)", company.HSN.get(s.product_name, "8471"), str(offer.qty),
+            [f"{s.product_name} ({offer.discount_percent:g}% discount)", company.HSN.get(s.product_name, ""), str(offer.qty),
              rupees(tools.net_unit_price(offer)), rupees(goods)]]
     if s.one_time_fees > 0:
         rows.append(["Installation and delivery", "9987", "1", rupees(s.one_time_fees), rupees(s.one_time_fees)])
@@ -207,11 +212,12 @@ def tax_invoice_pdf(deal_id: int, offer: Offer, s: Scenario, number: str, on: da
     flow = [Paragraph(f"<font color='#0F3D33'><b>Tax Invoice {number}</b></font>", st["Title"]),
             Paragraph(f"Date: {on:%d %b %Y}. Your order: {po_number or '-'}. Place of supply: Karnataka (29). Reverse charge: no.", st["Normal"]),
             Spacer(1, 4 * mm),
-            _parties(("Supplier", _seller_block()), ("Bill to", f"{s.customer_name}<br/>{company.buyer_address(buyer_city)}")), Spacer(1, 5 * mm),
+            _parties(("Supplier", _seller_block()), ("Bill to", f"{esc(s.customer_name)}<br/>{company.buyer_address(buyer_city, s.customer_name)}")), Spacer(1, 5 * mm),
             _table(rows, [70 * mm, 16 * mm, 14 * mm, 34 * mm, 40 * mm]), Spacer(1, 4 * mm),
             _table(money, [120 * mm, 54 * mm], header=False), Spacer(1, 3 * mm),
             Paragraph(f"<b>Amount in words:</b> {amount_in_words(total)}", st["Normal"]), Spacer(1, 3 * mm),
-            Paragraph(f"<b>Pay to:</b> {company.SELLER['bank']}. Delayed payment carries interest as agreed in the contract.", st["Normal"]),
-            Spacer(1, 10 * mm), Paragraph(f"For {company.SELLER['name']}: authorised signatory (Accounts)", st["Normal"]), Spacer(1, 8 * mm),
+            Paragraph((f"<b>Pay to:</b> {esc(company.SELLER['bank'])}. " if company.SELLER["bank"].strip() else "")
+                      + "Delayed payment carries interest as agreed in the contract.", st["Normal"]),
+            Spacer(1, 10 * mm), Paragraph(f"For {esc(company.SELLER['name'])}: authorised signatory (Accounts)", st["Normal"]), Spacer(1, 8 * mm),
             _fiction(st)]
     return _doc(f"Tax Invoice {number}", flow)

@@ -19,12 +19,15 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from fastapi import Body, Cookie, Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import Body, Cookie, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 import auditlog
 import auth
 import authority
+import catalog
+import company
+import company_settings
 import contracts
 import customer_card
 import dashboard
@@ -43,6 +46,7 @@ import quotes
 import reminders
 import requisitions
 import scoring
+import sheets
 import strategy
 import survey
 import whatif
@@ -71,7 +75,8 @@ STATUS_TEXT = {
 }
 AUDIT_TEXT = {"blocked_ai_move": "AI move blocked", "fallback_used": "Safe fallback used", "blocked_human_move": "Typed move refused",
               "permission_denied": "Permission denied", "manager_decision": "Manager decision", "login_failed": "Failed login",
-              "signoff_decision": "Sign-off", "fulfilment_step": "Order step", "requisition": "Requisition"}
+              "signoff_decision": "Sign-off", "fulfilment_step": "Order step", "requisition": "Requisition", "admin_change": "Admin change",
+              "password_changed": "Password changed"}
 SELLER_ROLES, BUYER_ROLES = auth.SELLER_STAFF, auth.BUYER_STAFF  # everyone in a company may see that company's own figures
 PURCHASING_ROLES = ("procurement_officer", "purchase_manager", "finance_head")  # read vendor quotations, compare vendors
 PAYMENT_ROLES = ("salesperson", "sales_manager", "accounts_receivable")  # record that the customer paid
@@ -97,8 +102,29 @@ def store(path: str) -> Store:
     out = os.path.join(os.path.dirname(os.path.abspath(path)), "demo_users.txt")
     auth.seed_demo_users(con, out)
     auth.add_missing_demo_users(con, out)  # a database made before the eight new roles gets their people too
+    db.load_vendors(con, "data")  # the buying company's vendor list, filled once from data/vendors.csv
+    db.load_hsn(con, company.DEFAULT_HSN)  # the built-in products' HSN codes, written into the product list once
     con.close()
     return Store(path)
+
+
+_IN_FORCE = {"path": None, "version": None}  # which database's saved set-up this process has put in force, and its version
+
+
+def settings_in_force() -> None:
+    """Put the company's saved set-up (company_settings.py) in force when it changed since the last request: one small read."""
+    path = db_path()
+    store(path)
+    con = db.connect(path)
+    try:
+        version = company_settings.version(con)
+        if _IN_FORCE["path"] != path or _IN_FORCE["version"] != version:
+            if _IN_FORCE["path"] == path:
+                insights.cache_clear()  # the models learn from the lists and use the rules: they are trained again when next needed
+            company_settings.apply(con)
+            _IN_FORCE.update(path=path, version=version)
+    finally:
+        con.close()
 
 
 def demo_today() -> date:
@@ -163,11 +189,30 @@ def clean(x):
 
 # ------------------------------------------------------------------------------------------------ logins
 
-def current_user(dealbridge_session: str | None = Cookie(default=None)) -> dict:
+PASSWORD_PAGES = ("/api/me", "/api/me/password")  # all a person with a temporary password may use until they choose their own
+
+
+def current_user(request: Request, dealbridge_session: str | None = Cookie(default=None)) -> dict:
     s = SESSIONS.get(dealbridge_session or "")
     if not s or s["until"] < time.time():
         raise HTTPException(401, "Please log in.")
+    if s["user"].get("must_change") and request.url.path not in PASSWORD_PAGES:
+        raise HTTPException(403, "Choose your own password first: your administrator gave you a temporary one.")
+    settings_in_force()
     return s["user"]
+
+
+def need_admin(user: dict, what: str) -> None:
+    """Only a company's administrator may change its set-up, and only its own company's."""
+    if not user.get("is_admin"):
+        auditlog.record(db_path(), "permission_denied", user["role"], None, {"tried": what})
+        raise HTTPException(403, "Only your company's administrator may do this.")
+
+
+def end_sessions(username: str) -> None:
+    """Log a person out everywhere (their role, rights or account changed)."""
+    for token in [t for t, s in SESSIONS.items() if s["user"]["username"].lower() == username.lower()]:
+        SESSIONS.pop(token, None)
 
 
 def need(user: dict, roles, what: str = "") -> None:
@@ -177,7 +222,8 @@ def need(user: dict, roles, what: str = "") -> None:
 
 
 def user_out(u) -> dict:
-    return {"username": u.username, "name": u.full_name, "role": u.role, "label": auth.ROLE_LABEL[u.role], "side": auth.ROLE_SIDE[u.role]}
+    return {"username": u.username, "name": u.full_name, "role": u.role, "label": auth.ROLE_LABEL[u.role], "side": auth.ROLE_SIDE[u.role],
+            "is_admin": u.is_admin, "must_change": u.must_change}
 
 
 def start_session(response: Response, u) -> dict:
@@ -192,9 +238,16 @@ def start_session(response: Response, u) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    """Is the server up, and how is it set: the brain, demo logins, demo mode and the language model's state (no keys)."""
+    """Is the server up, and how is it set: the brain, practice logins, practice mode, the two companies' names and the language
+    model's state (no keys)."""
+    settings_in_force()
     return {"ok": True, "brain": os.getenv("DEALBRIDGE_BRAIN", "human"), "demo": demo_enabled(), "demo_mode": demo_mode(),
-            "llm": llm.status()}
+            "companies": companies(), "llm": llm.status()}
+
+
+def companies() -> dict:
+    """The two companies by name, for the login page: the seller's letterhead and the buying company its administrator chose."""
+    return {"seller": company.SELLER["short"], "buyer": company.BUYER.get("name")}
 
 
 def demo_enabled() -> bool:
@@ -209,6 +262,8 @@ def login(response: Response, username: str = Body(...), password: str = Body(..
         u = auth.authenticate(con, username, password, auth.THROTTLE)
     except auth.TooManyAttempts as err:
         raise HTTPException(429, str(err))
+    except auth.AccountOff as err:
+        raise HTTPException(403, str(err))
     finally:
         con.close()
     if u is None:
@@ -219,17 +274,20 @@ def login(response: Response, username: str = Body(...), password: str = Body(..
 
 @app.post("/api/demo-login")
 def demo_login(response: Response, username: str = Body(..., embed=True)) -> dict:
-    """One-click login as a demo user, for the demonstration (all data is made up). Off when DEALBRIDGE_DEMO=0."""
+    """Practice mode only (python serve_web.py --demo): one-click login as one of the twelve starting accounts. Off when DEALBRIDGE_DEMO=0,
+    as in the real system, where everyone logs in with their own password."""
     if not demo_enabled():
-        raise HTTPException(403, "Demo logins are switched off.")
+        raise HTTPException(403, "One-click logins are switched off. Log in with your username and password.")
     if username not in {u for u, _, _ in auth.DEMO_USERS}:
-        raise HTTPException(404, "No such demo user.")
+        raise HTTPException(404, "No such account.")
     store(db_path())
     con = db.connect(db_path())
     try:
         u = auth.get_user(con, username)
     finally:
         con.close()
+    if u is None or not u.active:
+        raise HTTPException(403, "This account is switched off.")
     return start_session(response, u)
 
 
@@ -253,6 +311,25 @@ def me(user: dict = Depends(current_user)) -> dict:
     return user
 
 
+@app.post("/api/me/password")
+def change_my_password(user: dict = Depends(current_user), current: str = Body(...), new: str = Body(...)) -> dict:
+    """Anyone changes their own password; a temporary one from the administrator must be changed before anything else."""
+    con = db.connect(db_path())
+    try:
+        u = auth.change_password(con, user["username"], current, new)
+    except PermissionError as err:
+        raise HTTPException(400, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    for s in SESSIONS.values():  # every open login of this person may carry on
+        if s["user"]["username"].lower() == u.username.lower():
+            s["user"]["must_change"] = False
+    auditlog.record(db_path(), "password_changed", user["role"], None, {"who": user["name"]})
+    return {**user, "must_change": False}
+
+
 # ------------------------------------------------------------------------------------------------ reference data
 
 @app.get("/api/meta")
@@ -265,14 +342,30 @@ def meta(user: dict = Depends(current_user)) -> dict:
             for c in customers:
                 c["risk"] = risk[c["id"]]
         products = [dict(r) for r in con.execute("SELECT product_id AS id, name, list_price FROM products ORDER BY name")]
+        vendors = [{"name": r["name"], "risk": r["risk_level"]} for r in con.execute("SELECT name, risk_level FROM vendors ORDER BY name")]
+        buyer_id = company_settings.buyer_company_id(con)
     finally:
         con.close()
-    vendors = pd.read_csv(HERE / "data" / "vendors.csv")
-    return clean({"customers": customers, "products": products,
-                  "vendors": [{"name": v["name"], "risk": v["risk_level"]} for _, v in vendors.iterrows()],
+    lim = authority.limits()
+    mine = {k: getattr(lim, k) for k in company_settings.LIMIT_FIELDS[user["side"]]}  # each company sees only its own sign-off amounts
+    return clean({"customers": customers, "products": products, "vendors": vendors,
+                  "buyer_company": next((c for c in customers if c["id"] == buyer_id), None),
+                  "limits": mine,
                   "samples": {"quotes": sample_quotes(),
                               "contracts": sorted(p.name for p in (SAMPLES / "contracts").glob("*.txt"))},
                   "brain": os.getenv("DEALBRIDGE_BRAIN", "human")})
+
+
+def own_company(customer_id: int) -> int:
+    """The buying company's staff buy for their own company once its administrator has chosen it on the Admin page."""
+    con = db.connect(db_path())
+    try:
+        buyer_id = company_settings.buyer_company_id(con)
+    finally:
+        con.close()
+    if buyer_id is not None and int(customer_id) != buyer_id:
+        raise HTTPException(400, f"You buy for {company.BUYER.get('name', 'your own company')} only.")
+    return int(customer_id)
 
 
 # ------------------------------------------------------------------------------------------------ deals
@@ -407,6 +500,8 @@ def new_deal(user: dict = Depends(current_user), customer_id: int = Body(...), p
             raise HTTPException(400, f"Requisition {r['number']} is {r['status']}; only an approved one can become a purchase request.")
         customer_id, product_id, qty, budget = r["customer_id"], r["product_id"], r["qty"], r["budget"]
         req = {"id": r["requisition_id"], "number": r["number"]}
+    else:
+        customer_id = own_company(customer_id)
     try:
         deal_id = engine(db_path()).new_deal(customer_id, product_id, int(qty), float(budget), buyer_mode="human" if mode == "human" else "ai",
                                              created_by=user["username"], one_time_fees=float(one_time_fees), requisition=req)
@@ -664,6 +759,7 @@ def requisitions_list(user: dict = Depends(current_user)) -> list:
 def requisition_new(user: dict = Depends(current_user), department: str = Body(...), customer_id: int = Body(...), product_id: int = Body(...),
                     qty: int = Body(...), budget: float = Body(...), justification: str = Body(...), need_by: str = Body("")) -> dict:
     need(user, ("requester",), "raise a purchase requisition")
+    customer_id = own_company(customer_id)
     con = db.connect(db_path())
     try:
         rid = requisitions.create(con, user["username"], department, int(customer_id), int(product_id), int(qty), float(budget),
@@ -745,7 +841,10 @@ def digest_view(user: dict = Depends(current_user)) -> dict:
 
 @app.post("/api/digest/clock")
 def move_clock(user: dict = Depends(current_user), days: int = Body(..., embed=True)) -> dict:
-    need(user, SELLER_ROLES, "move the demo clock")
+    """The test clock for the payment reminders and the morning digest: an administrator moves it to check them before real payments
+    fall due (and the seller's staff in practice mode)."""
+    if not (user.get("is_admin") or (demo_mode() and user["side"] == "seller")):
+        need(user, (), "move the test clock")
     con = db.connect(db_path())
     try:
         reminders.reset_clock(con) if days == 0 else reminders.move_clock(con, int(days))
@@ -901,15 +1000,16 @@ def no_model(prompt: str, system: str) -> dict:
 def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(...), product_id: int = Body(...), qty: int = Body(...),
                     budget: float = Body(...), vendors: list[str] = Body(...), rounds: int = Body(5), rules_only: bool = Body(True)) -> dict:
     need(user, PURCHASING_ROLES, "compare vendors")
+    customer_id = own_company(customer_id)
     con = db.connect(db_path())
     try:
         c = con.execute("SELECT name, risk_level FROM customers WHERE customer_id = ?", (customer_id,)).fetchone()
         p = con.execute("SELECT name, list_price, unit_cost FROM products WHERE product_id = ?", (product_id,)).fetchone()
+        table = pd.read_sql_query("SELECT * FROM vendors", con)  # the buying company's vendor list (Admin page)
     finally:
         con.close()
     if c is None or p is None or len(vendors) < 2:
         raise HTTPException(400, "Pick a company, a product and at least two vendors.")
-    table = pd.read_csv(HERE / "data" / "vendors.csv")
     multi = make_multi_scenario(c["name"], c["risk_level"], p["name"], int(qty), float(p["list_price"]), float(p["unit_cost"]), float(budget),
                                 table[table["name"].isin(vendors)])
     eng = engine(db_path())
@@ -928,6 +1028,252 @@ def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(
                      "turns": [turn_out(dataclasses.asdict(t) | {"offer": dataclasses.asdict(t.offer) if t.offer else None}, "buyer")
                                for t in (o.result.turns if o.result else [])]})
     return clean({"rows": rows, "explanation": negotiate.explain_choice(mr), "problems": negotiate.audit_multi(mr), "turns": mr.turns})
+
+
+# ------------------------------------------------------------------------------------------------ the Admin page (each company's own set-up)
+
+def admin_record(user: dict, what: str, **detail) -> None:
+    auditlog.record(db_path(), "admin_change", user["role"], None, {"what": what, "by": user["name"], **detail})
+
+
+def _me(con, user: dict) -> auth.User:
+    u = auth.get_user(con, user["username"])
+    if u is None:
+        raise HTTPException(401, "Please log in.")
+    return u
+
+
+@app.get("/api/admin/staff")
+def admin_staff(user: dict = Depends(current_user)) -> dict:
+    """Everyone in the administrator's own company, and the roles a person there can have."""
+    need_admin(user, "see the staff list")
+    con = db.connect(db_path())
+    try:
+        rows = auth.staff(con, user["side"])
+        linked = {r[0].lower() for r in con.execute("SELECT DISTINCT u.username FROM telegram_links t JOIN users u ON u.user_id = t.user_id")}
+    finally:
+        con.close()
+    for r in rows:
+        r["telegram"] = r["username"].lower() in linked
+    return {"staff": rows, "me": user["username"],
+            "roles": [{"role": r, "label": auth.ROLE_LABEL[r]} for r in auth.ROLES if auth.ROLE_SIDE[r] == user["side"]]}
+
+
+@app.post("/api/admin/staff")
+def admin_add_staff(user: dict = Depends(current_user), username: str = Body(...), full_name: str = Body(...), role: str = Body(...),
+                    password: str = Body(...), is_admin: bool = Body(False)) -> dict:
+    need_admin(user, "add staff")
+    con = db.connect(db_path())
+    try:
+        u = auth.add_staff(con, _me(con, user), username, full_name, role, password, is_admin)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, "staff added", username=u.username, role=auth.ROLE_LABEL[u.role], admin=u.is_admin)
+    return {"ok": True, "username": u.username}
+
+
+@app.post("/api/admin/staff/{username}")
+def admin_change_staff(username: str, user: dict = Depends(current_user), full_name: str | None = Body(None), role: str | None = Body(None),
+                       is_admin: bool | None = Body(None), active: bool | None = Body(None)) -> dict:
+    need_admin(user, "change staff")
+    con = db.connect(db_path())
+    try:
+        before = auth.get_user(con, username)
+        u = auth.update_staff(con, _me(con, user), username, full_name, role, is_admin, active)
+    except KeyError as err:
+        raise HTTPException(404, str(err).strip("'\""))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    changes = {k: v for k, v in (("name", u.full_name), ("role", auth.ROLE_LABEL[u.role]), ("admin", u.is_admin), ("active", u.active))
+               if v != {"name": before.full_name, "role": auth.ROLE_LABEL[before.role], "admin": before.is_admin, "active": before.active}[k]}
+    if changes:
+        if u.username.lower() == user["username"].lower():
+            for s in SESSIONS.values():  # only one's own name can change here
+                if s["user"]["username"].lower() == u.username.lower():
+                    s["user"]["name"] = u.full_name
+        else:
+            end_sessions(u.username)  # their role, rights or account changed: they log in again
+        admin_record(user, "staff changed", username=u.username, **changes)
+    return {"ok": True}
+
+
+@app.post("/api/admin/staff/{username}/password")
+def admin_reset_password(username: str, user: dict = Depends(current_user), password: str = Body(..., embed=True)) -> dict:
+    """A temporary password for someone who forgot theirs; they must choose their own at their next login."""
+    need_admin(user, "set a temporary password")
+    if username.lower() == user["username"].lower():
+        raise HTTPException(400, "Change your own password on the My account page.")
+    con = db.connect(db_path())
+    try:
+        auth.reset_password(con, _me(con, user), username, password)
+    except KeyError as err:
+        raise HTTPException(404, str(err).strip("'\""))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    end_sessions(username)
+    admin_record(user, "temporary password set", username=username)
+    return {"ok": True}
+
+
+@app.get("/api/admin/settings")
+def admin_settings(user: dict = Depends(current_user)) -> dict:
+    """The administrator's own company: its details, its rules and its sign-off amounts, with the defaults next to them."""
+    need_admin(user, "see the company set-up")
+    con = db.connect(db_path())
+    try:
+        out = company_settings.view(con, user["side"])
+        if user["side"] == "buyer":
+            out["customers"] = [dict(r) for r in con.execute("SELECT customer_id AS id, name, city FROM customers ORDER BY name COLLATE NOCASE")]
+    finally:
+        con.close()
+    return clean(out)
+
+
+@app.post("/api/admin/company")
+def admin_company(user: dict = Depends(current_user), details: dict | None = Body(None), reset: bool = Body(False)) -> dict:
+    need_admin(user, "change the company details")
+    con = db.connect(db_path())
+    try:
+        company_settings.save_company(con, user["side"], None if reset else (details or {}))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, "company details back to the built-in ones" if reset else "company details saved")
+    settings_in_force()
+    return admin_settings(user)
+
+
+@app.post("/api/admin/rules")
+def admin_rules(user: dict = Depends(current_user), policy: dict | None = Body(None), sign_offs: dict | None = Body(None),
+                reset: bool = Body(False)) -> dict:
+    """The company's own rules (the AIs and the rule checker follow them from the next move) and its sign-off amounts."""
+    need_admin(user, "change the company rules")
+    if not reset and (policy is None or sign_offs is None):
+        raise HTTPException(400, "Send the rules and the sign-off amounts together.")
+    con = db.connect(db_path())
+    try:
+        company_settings.save_rules(con, user["side"], None if reset else policy, None if reset else sign_offs)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, "rules back to the handbook's" if reset else "rules saved", **({} if reset else {"policy": policy, "sign_offs": sign_offs}))
+    settings_in_force()
+    return admin_settings(user)
+
+
+def _own_list(user: dict, kind: str) -> catalog.Catalog:
+    try:
+        cat = catalog.get(kind)
+    except KeyError:
+        raise HTTPException(404, "There is no such list.")
+    if cat.side != user["side"]:
+        need(user, (), f"change the other company's {cat.title.lower()}")
+    return cat
+
+
+@app.get("/api/admin/lists/{kind}")
+def admin_list(kind: str, user: dict = Depends(current_user)) -> dict:
+    need_admin(user, f"see the {kind} list")
+    _own_list(user, kind)
+    con = db.connect(db_path())
+    try:
+        rows = catalog.rows(con, kind)
+        buyer_id = company_settings.buyer_company_id(con) if kind == "customers" else None
+    finally:
+        con.close()
+    return clean({**catalog.describe(kind), "rows": rows, "buyer_company": buyer_id})
+
+
+@app.post("/api/admin/lists/{kind}")
+def admin_list_add(kind: str, user: dict = Depends(current_user), values: dict = Body(..., embed=True)) -> dict:
+    need_admin(user, f"add to the {kind} list")
+    cat = _own_list(user, kind)
+    con = db.connect(db_path())
+    try:
+        row_id = catalog.add(con, kind, values)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, f"{cat.title.lower()[:-1]} added", name=str(values.get("name", "")).strip())
+    return {"ok": True, "id": row_id}
+
+
+@app.post("/api/admin/lists/{kind}/rows/{row_id}")
+def admin_list_change(kind: str, row_id: int, user: dict = Depends(current_user), values: dict = Body(..., embed=True)) -> dict:
+    need_admin(user, f"change the {kind} list")
+    cat = _own_list(user, kind)
+    con = db.connect(db_path())
+    try:
+        catalog.update(con, kind, row_id, values)
+    except KeyError as err:
+        raise HTTPException(404, str(err).strip("'\""))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, f"{cat.title.lower()[:-1]} changed", name=str(values.get("name", "")).strip())
+    return {"ok": True}
+
+
+@app.delete("/api/admin/lists/{kind}/rows/{row_id}")
+def admin_list_delete(kind: str, row_id: int, user: dict = Depends(current_user)) -> dict:
+    need_admin(user, f"delete from the {kind} list")
+    cat = _own_list(user, kind)
+    con = db.connect(db_path())
+    try:
+        name = catalog.delete(con, kind, row_id)
+    except KeyError as err:
+        raise HTTPException(404, str(err).strip("'\""))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    finally:
+        con.close()
+    admin_record(user, f"{cat.title.lower()[:-1]} deleted", name=name)
+    return {"ok": True}
+
+
+@app.post("/api/admin/import/{kind}")
+async def admin_list_import(kind: str, user: dict = Depends(current_user), file: UploadFile = File(...), write: bool = Form(False)) -> dict:
+    """An Excel or CSV file: first checked and shown (write=false), then saved as a whole (write=true) when no row has a problem."""
+    need_admin(user, f"import the {kind} list")
+    cat = _own_list(user, kind)
+    data = await file.read()
+    try:
+        file_rows = sheets.read_table(data, file.filename or "")
+    except sheets.SheetError as err:
+        raise HTTPException(400, str(err))
+    con = db.connect(db_path())
+    try:
+        summary = catalog.import_rows(con, kind, file_rows, bool(write))
+    finally:
+        con.close()
+    if summary.get("written"):
+        admin_record(user, f"{cat.title.lower()} imported", file=(file.filename or "")[:80], added=summary["added"], changed=summary["changed"])
+    return clean(summary)
+
+
+@app.get("/api/admin/export/{kind}")
+def admin_list_export(kind: str, user: dict = Depends(current_user)):
+    """The list as an Excel file: edit it in Excel and import it again."""
+    need_admin(user, f"export the {kind} list")
+    cat = _own_list(user, kind)
+    con = db.connect(db_path())
+    try:
+        header, rows = catalog.export(con, kind)
+    finally:
+        con.close()
+    data = sheets.write_xlsx(cat.title, header, rows, [max(12, min(40, len(h) + 6)) for h in header])
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="dealbridge_{kind}.xlsx"'})
 
 
 # ------------------------------------------------------------------------------------------------ the classmate survey

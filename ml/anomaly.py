@@ -19,7 +19,7 @@ from sklearn.metrics import roc_auc_score
 
 import tools
 from generate_data import QTY_RANGE, generate, make_deals
-from rules import SellerPolicy, check_seller_offer
+from rules import SellerPolicy, check_seller_offer, seller_policy
 from tools import Offer
 
 # The list price is left out on purpose: in the simulated data every deal uses the catalogue price, so it never varies
@@ -32,8 +32,9 @@ REASON_TAIL = 0.02  # a value rarer than this among past deals can be named as a
 # ---------------------------------------------------------------- features
 
 def deal_features(deals: pd.DataFrame, customers: pd.DataFrame, typical_qty: dict,
-                  policy: SellerPolicy = SellerPolicy()) -> pd.DataFrame:
+                  policy: SellerPolicy | None = None) -> pd.DataFrame:
     """Numbers describing each deal, in the form the forest learns from. One row per deal, in the same order."""
+    policy = policy or seller_policy()
     d = deals.merge(customers[["customer_id", "size", "annual_turnover_lakh"]], on="customer_id", how="left")
     if len(d) != len(deals) or d["size"].isna().any():
         raise ValueError("every deal must belong to exactly one known customer")

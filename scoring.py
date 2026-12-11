@@ -32,7 +32,7 @@ class Approval:
     suggestion: Offer | None = None  # a safer offer, when blocked
 
 
-def seller_health(offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy = SellerPolicy()) -> Health:
+def seller_health(offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy | None = None) -> Health:
     broken = rules.check_seller_offer(offer, unit_cost, customer_risk, policy)
     ids = {v.rule for v in broken}
     if ids & RED_SELLER_RULES:
@@ -46,7 +46,7 @@ def seller_health(offer: Offer, unit_cost: float, customer_risk: str, policy: Se
 
 
 def buyer_health(offer: Offer, budget: float, vendor_risk: str, one_time_fees: float = 0.0,
-                 policy: BuyerPolicy = BuyerPolicy()) -> Health:
+                 policy: BuyerPolicy | None = None) -> Health:
     broken = rules.check_buyer_offer(offer, budget, vendor_risk, one_time_fees, policy)
     if broken:
         return Health("red", tuple(v.message for v in broken))

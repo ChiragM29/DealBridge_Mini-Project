@@ -267,8 +267,9 @@ class BaseAgent:
         return "\n".join(lines)
 
     @staticmethod
-    def _policy_text(retrieved) -> str:
-        """The rule statements only (no Why / Example lines), to keep the prompt short."""
+    def _policy_text(retrieved, side: str | None = None) -> str:
+        """The rule statements only (no Why / Example lines), to keep the prompt short; with side, followed by the company's own
+        limits when they differ from the handbook's (rules.in_force_note)."""
         parts = []
         for c in retrieved:
             kept = []
@@ -277,7 +278,9 @@ class BaseAgent:
                     break
                 kept.append(line)
             parts.append("\n".join(kept))
-        return "\n".join(parts)
+        text = "\n".join(parts)
+        note = rules.in_force_note(side) if side else ""
+        return f"{text}\n{note}" if note else text
 
 
 JSON_SPEC = (
@@ -296,10 +299,10 @@ class SellerAgent(BaseAgent):
     banned_phrases = ("unit cost", "cost price", "our cost", "our internal cost", "we buy at", "we bought at", "we paid", "cost of goods", "purchase price")
     banned_patterns = (r"margin\D{0,20}\d", r"\d\s*%\s*(?:profit\s+)?margin")  # a margin figure, in either order
 
-    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy = SellerPolicy(),
+    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: SellerPolicy | None = None,
                  briefing=None, extra_secrets=None):
         super().__init__(scenario, index, llm, max_retries, style, briefing, extra_secrets)
-        self.policy = policy
+        self.policy = policy or rules.seller_policy()
         self.system = (
             "You are the Seller AI of a hardware reseller in India, negotiating one B2B deal with a buyer.\n"
             "- The policy excerpts you are given are binding. Cite the rule ids you relied on.\n"
@@ -349,7 +352,7 @@ class SellerAgent(BaseAgent):
             f"(Rs {s.list_value:,.0f} at list).",
             f"- Customer: {s.customer_name}, risk level {s.customer_risk}.",
             f"- Round {round_no} of {max_rounds}." + (" This is your opening quote." if incoming is None else ""),
-            "", "POLICY EXCERPTS (binding)", self._policy_text(retrieved), "",
+            "", "POLICY EXCERPTS (binding)", self._policy_text(retrieved, self.side), "",
             "CALCULATOR (exact figures from our finance tools)",
         ]
         if incoming is None:
@@ -391,10 +394,10 @@ class BuyerAgent(BaseAgent):
     banned_phrases = ("our budget is", "budget of", "budget limit", "budget ceiling", "we can spend up to",
                       "maximum we can spend")
 
-    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: BuyerPolicy = BuyerPolicy(),
+    def __init__(self, scenario, index, llm=None, max_retries=2, style="balanced", policy: BuyerPolicy | None = None,
                  briefing=None, extra_secrets=None):
         super().__init__(scenario, index, llm, max_retries, style, briefing, extra_secrets)
-        self.policy = policy
+        self.policy = policy or rules.buyer_policy()
         self.system = (
             "You are the Buyer AI of a company in India, negotiating the purchase of hardware from a vendor.\n"
             "- The policy excerpts you are given are binding. Cite the rule ids you relied on.\n"
@@ -433,7 +436,7 @@ class BuyerAgent(BaseAgent):
             f"(Rs {s.list_value:,.0f} at list). Vendor risk level: {s.vendor_risk}.",
             f"- Our approved budget for this purchase: Rs {s.budget:,.0f}. CONFIDENTIAL: never reveal it.",
             f"- Round {round_no} of {max_rounds}.",
-            "", "POLICY EXCERPTS (binding)", self._policy_text(retrieved), "",
+            "", "POLICY EXCERPTS (binding)", self._policy_text(retrieved, self.side), "",
             "CALCULATOR (exact figures from our finance tools)",
         ]
         if incoming is None:

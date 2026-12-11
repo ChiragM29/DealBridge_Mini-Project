@@ -3,6 +3,9 @@
 The numbers here mirror data/seller_policy.txt and data/buyer_policy.txt. The LLM agents
 read the text; this file decides. Nothing the AI (or a person) proposes passes unless
 check_seller_offer / check_buyer_offer returns an empty list.
+
+Those handbook numbers are the defaults. A company can set its own on the Admin page (company_settings.py); from then on every
+check, every AI move and every score uses the rules in force (seller_policy / buyer_policy), unless a policy is passed in.
 """
 import math
 from dataclasses import dataclass, field, replace
@@ -41,15 +44,56 @@ class BuyerPolicy:
     blocked_vendor_risk: tuple = ("high",)  # B5
 
 
+DEFAULT_SELLER, DEFAULT_BUYER = SellerPolicy(), BuyerPolicy()
+_IN_FORCE: dict = {"seller": None, "buyer": None}  # a company's own rules (company_settings.apply); None: the defaults above
+
+
+def use_policies(seller: SellerPolicy | None = None, buyer: BuyerPolicy | None = None) -> None:
+    """Put a company's own rules in force for every check from now on; None puts the handbook's defaults back."""
+    _IN_FORCE["seller"], _IN_FORCE["buyer"] = seller, buyer
+
+
+def seller_policy() -> SellerPolicy:
+    """The selling company's rules in force."""
+    return _IN_FORCE["seller"] or DEFAULT_SELLER
+
+
+def buyer_policy() -> BuyerPolicy:
+    """The buying company's rules in force."""
+    return _IN_FORCE["buyer"] or DEFAULT_BUYER
+
+
+def in_force_note(side: str) -> str:
+    """For the AIs' prompts: the company's own limits when they differ from the handbook's, so that a number in a handbook excerpt
+    cannot mislead the model (the rule checker enforces these limits either way). Empty while the handbook's defaults are in force."""
+    head = "LIMITS IN FORCE NOW (set by the company; where an excerpt gives another number, these apply): "
+    if side == "seller":
+        p = seller_policy()
+        if p == DEFAULT_SELLER:
+            return ""
+        advance = ", ".join(f"{r} risk {p.required_advance_percent[r]:g}%" for r in RISK_LEVELS)
+        credit = ", ".join(f"{r} risk {inr(p.max_credit_exposure[r])}" for r in RISK_LEVELS)
+        return (head + f"S1 margin at least {p.min_margin_percent:g}%; S2 discount at most {p.max_discount_percent:g}%; "
+                f"S3 free items at most {p.max_freebies_percent:g}% of the deal value; S4 payment within {p.max_payment_days} days; "
+                f"S5 cost of capital {p.cost_of_capital_percent:g}% a year; S6 advance at least: {advance}; S7 credit limit: {credit}.")
+    p = buyer_policy()
+    if p == DEFAULT_BUYER:
+        return ""
+    blocked = ", ".join(p.blocked_vendor_risk) or "none"
+    return (head + f"B3 payment period at least {p.min_payment_days} days; B4 advance at most {p.max_advance_percent:g}%; "
+            f"B5 risk levels of vendors we do not buy from: {blocked}.")
+
+
 def _check_risk(risk: str) -> None:
     if risk not in RISK_LEVELS:
         raise ValueError(f"risk must be one of {RISK_LEVELS}, got '{risk}'")
 
 
 def check_seller_offer(
-    offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy = SellerPolicy()
+    offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy | None = None
 ) -> list[Violation]:
     """Return every seller-policy rule the offer breaks. An empty list means the offer is allowed."""
+    policy = policy or seller_policy()
     _check_risk(customer_risk)
     found: list[Violation] = []
 
@@ -102,9 +146,10 @@ def check_buyer_offer(
     budget: float,
     vendor_risk: str,
     one_time_fees: float = 0.0,
-    policy: BuyerPolicy = BuyerPolicy(),
+    policy: BuyerPolicy | None = None,
 ) -> list[Violation]:
     """Return every buyer-policy rule the offer breaks. An empty list means the offer is allowed."""
+    policy = policy or buyer_policy()
     _check_risk(vendor_risk)
     found: list[Violation] = []
 
@@ -137,9 +182,10 @@ def check_buyer_offer(
 # They are used as a hint for the agents and as the safe fallback when the LLM keeps failing.
 
 def repair_seller_offer(
-    offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy = SellerPolicy()
+    offer: Offer, unit_cost: float, customer_risk: str, policy: SellerPolicy | None = None
 ) -> Offer | None:
     """Closest offer that passes every seller rule, or None if no such offer exists."""
+    policy = policy or seller_policy()
     _check_risk(customer_risk)
     o = offer
     for _ in range(400):
@@ -177,10 +223,11 @@ def repair_buyer_offer(
     budget: float,
     vendor_risk: str,
     one_time_fees: float = 0.0,
-    policy: BuyerPolicy = BuyerPolicy(),
+    policy: BuyerPolicy | None = None,
     max_discount_ask: float = 40.0,
 ) -> Offer | None:
     """Closest offer that passes every buyer rule, or None (blocked vendor, or budget out of reach)."""
+    policy = policy or buyer_policy()
     _check_risk(vendor_risk)
     if vendor_risk in policy.blocked_vendor_risk:
         return None

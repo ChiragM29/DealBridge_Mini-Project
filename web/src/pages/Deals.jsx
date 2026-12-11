@@ -55,7 +55,7 @@ function NewRequest({ open, onClose, reqId }) {
     api("/api/meta").then((m) => {
       setMeta(m);
       const laptop = m.products.find((p) => p.name === "Business laptop") || m.products[0];
-      setF((x) => ({ ...x, customer_id: m.customers[0]?.id, product_id: laptop?.id, budget: Math.round(laptop.list_price * 10 * 0.9) }));
+      setF((x) => ({ ...x, customer_id: m.buyer_company?.id || m.customers[0]?.id, product_id: laptop?.id, budget: laptop ? Math.round(laptop.list_price * 10 * 0.9) : "" }));
     });
   }, [open]);
   useEffect(() => {
@@ -84,7 +84,8 @@ function NewRequest({ open, onClose, reqId }) {
       {!meta ? <div className="skeleton h-64" /> : (
         <form onSubmit={send} className="grid gap-5 md:grid-cols-2">
           {req && <div className="rounded-xl bg-pine-50 px-4 py-3 text-sm text-pine-800 md:col-span-2">From requisition <b>{req.number}</b> ({req.department}), approved by {req.approvals.map((a) => a.by || a.label).join(" and ")}. Its company, item, quantity and budget are used.</div>}
-          <Field label="Your company (the buyer)"><select className="input" disabled={!!req} value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.city}</option>)}</select></Field>
+          <Field label="Your company (the buyer)">{meta.buyer_company && !req ? <div className="input bg-paper-deep">{meta.buyer_company.name}, {meta.buyer_company.city}</div>
+            : <select className="input" disabled={!!req} value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.city}</option>)}</select>}</Field>
           <Field label="What you want to buy"><select className="input" disabled={!!req} value={f.product_id} onChange={set("product_id")}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name} (list {rupees(p.list_price)})</option>)}</select></Field>
           <Field label="Quantity"><input className="input" type="number" min="1" max="1000" disabled={!!req} value={f.qty} onChange={set("qty")} /></Field>
           <Field label="Your budget in rupees" hint={`Private: the seller never sees it. At list price this order is ${rupees(listValue)}.`}><input className="input" type="number" min="1" disabled={!!req} value={f.budget} onChange={set("budget")} /></Field>
@@ -139,7 +140,7 @@ export default function Deals() {
       </div>
 
       {deals && deals.length === 0 && (
-        <div className="mt-8"><Empty icon={Handshake} title="No deals yet.">{canStart ? "Send your first purchase request to start a negotiation." : "Deals appear here when a buyer sends a purchase request. Log in as Priya (Procurement Officer) to send one."}</Empty></div>
+        <div className="mt-8"><Empty icon={Handshake} title="No deals yet.">{canStart ? "Send your first purchase request to start a negotiation." : "Deals appear here when the buying company's Procurement Officer sends a purchase request."}</Empty></div>
       )}
 
       <div className="mt-6 grid gap-3 overflow-x-auto pb-4 md:grid-cols-[repeat(5,minmax(180px,1fr))]">

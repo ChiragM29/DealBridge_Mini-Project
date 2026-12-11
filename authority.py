@@ -1,8 +1,9 @@
 """Delegation of authority: who must sign off an agreed deal in each company, and the paperwork that follows it.
 
 A real company never lets one person commit it to any deal. It writes down who may approve what, by value and by risk, and which
-department does each step after the deal is signed. This module is that table for the two demo companies, in plain code, so the
-website, the tests and the company handbooks (make_company_docs.py) all read the same numbers.
+department does each step after the deal is signed. This module is that table for the two companies, in plain code, so the
+website, the tests and the company handbooks (make_company_docs.py) all read the same numbers. The amounts below are the defaults;
+a company can set its own on the Admin page (company_settings.py), and then those decide who signs (limits()).
 
 Selling company (order to cash), after both sides agree:
   DOA-S1  Sales Manager       a borderline deal (allowed, but near the limits, rule S9): the manager decision in session.py
@@ -38,6 +39,36 @@ SIGNOFF_ROLES = {"seller": ("credit_controller", "legal_manager", "director"), "
 
 
 @dataclass(frozen=True)
+class Limits:
+    """The amounts that decide who signs: the numbers above, or a company's own from the Admin page."""
+    credit_days: int = CREDIT_DAYS  # DOA-S2
+    legal_value: float = LEGAL_VALUE  # DOA-S3
+    director_value: float = DIRECTOR_VALUE  # DOA-S4
+    director_discount: float = DIRECTOR_DISCOUNT  # DOA-S4
+    purchase_manager_value: float = PURCHASE_MANAGER_VALUE  # DOA-B1
+    finance_value: float = FINANCE_VALUE  # DOA-B0 and DOA-B2
+
+
+DEFAULT_LIMITS = Limits()
+_IN_FORCE: list = [None]  # a company's own amounts (company_settings.apply); None: the defaults
+
+
+def use_limits(limits: Limits | None) -> None:
+    """Put a company's own sign-off amounts in force from now on; None puts the defaults back."""
+    _IN_FORCE[0] = limits
+
+
+def limits() -> Limits:
+    """The sign-off amounts in force."""
+    return _IN_FORCE[0] or DEFAULT_LIMITS
+
+
+def amount(x: float) -> str:
+    """A sign-off amount as people say it: Rs 10 lakh, Rs 2.5 lakh."""
+    return f"Rs {x / LAKH:g} lakh"
+
+
+@dataclass(frozen=True)
 class Step:
     key: str
     role: str | None  # None: the system does it
@@ -68,18 +99,19 @@ def _step(role: str, rule: str, reason: str) -> dict:
 
 def seller_signoffs(offer: Offer, s: Scenario) -> list[dict]:
     """The seller company's sign-offs for an agreed deal, in order (the Sales Manager's borderline decision is handled before these)."""
-    value = tools.revenue(offer)
+    value, lim = tools.revenue(offer), limits()
     out = []
-    if s.customer_risk in ("medium", "high") and offer.payment_days > CREDIT_DAYS and offer.advance_percent < 100:
+    if s.customer_risk in ("medium", "high") and offer.payment_days > lim.credit_days and offer.advance_percent < 100:
         out.append(_step("credit_controller", "DOA-S2", f"{offer.payment_days} days of credit to a {s.customer_risk}-risk customer "
-                                                         f"(more than {CREDIT_DAYS} days needs the Credit Controller)."))
-    if value >= LEGAL_VALUE:
-        out.append(_step("legal_manager", "DOA-S3", f"The deal is worth {lakh(value)}; a contract of Rs 10 lakh or more is reviewed by Legal."))
+                                                         f"(more than {lim.credit_days} days needs the Credit Controller)."))
+    if value >= lim.legal_value:
+        out.append(_step("legal_manager", "DOA-S3",
+                         f"The deal is worth {lakh(value)}; a contract of {amount(lim.legal_value)} or more is reviewed by Legal."))
     reasons = []
-    if value >= DIRECTOR_VALUE:
-        reasons.append(f"the deal is worth {lakh(value)} (Rs 25 lakh or more)")
-    if offer.discount_percent >= DIRECTOR_DISCOUNT:
-        reasons.append(f"the discount is {offer.discount_percent:g}% ({DIRECTOR_DISCOUNT:g}% or more)")
+    if value >= lim.director_value:
+        reasons.append(f"the deal is worth {lakh(value)} ({amount(lim.director_value)} or more)")
+    if offer.discount_percent >= lim.director_discount:
+        reasons.append(f"the discount is {offer.discount_percent:g}% ({lim.director_discount:g}% or more)")
     if reasons:
         out.append(_step("director", "DOA-S4", "The Director signs because " + " and ".join(reasons) + "."))
     return out
@@ -88,18 +120,20 @@ def seller_signoffs(offer: Offer, s: Scenario) -> list[dict]:
 def buyer_signoffs(offer: Offer, s: Scenario, finance_head_decided: bool = False) -> list[dict]:
     """The buyer company's sign-offs for an agreed purchase, in order. finance_head_decided: the Finance Head already approved it as a
     borderline purchase (DOA-B2), so it is not asked twice."""
-    total = tools.revenue(offer) + s.one_time_fees
+    total, lim = tools.revenue(offer) + s.one_time_fees, limits()
     out = []
-    if total >= PURCHASE_MANAGER_VALUE:
-        out.append(_step("purchase_manager", "DOA-B1", f"A purchase of {lakh(total)}; Rs 2 lakh or more needs the Purchase Manager."))
-    if total >= FINANCE_VALUE and not finance_head_decided:
-        out.append(_step("finance_head", "DOA-B2", f"A purchase of {lakh(total)}; Rs 15 lakh or more also needs the Finance Head."))
+    if total >= lim.purchase_manager_value:
+        out.append(_step("purchase_manager", "DOA-B1",
+                         f"A purchase of {lakh(total)}; {amount(lim.purchase_manager_value)} or more needs the Purchase Manager."))
+    if total >= lim.finance_value and not finance_head_decided:
+        out.append(_step("finance_head", "DOA-B2",
+                         f"A purchase of {lakh(total)}; {amount(lim.finance_value)} or more also needs the Finance Head."))
     return out
 
 
 def requisition_approvers(budget: float) -> list[str]:
     """DOA-B0: who approves a purchase requisition, in order."""
-    return ["purchase_manager"] + (["finance_head"] if budget >= FINANCE_VALUE else [])
+    return ["purchase_manager"] + (["finance_head"] if budget >= limits().finance_value else [])
 
 
 def chain_state(chain: list[dict]) -> str:

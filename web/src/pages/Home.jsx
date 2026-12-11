@@ -5,23 +5,24 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { Badge, Button, Card, Empty, fadeUp, Stat, stagger, useToast } from "../components/ui";
-import { api, PAYMENT_ROLES, rupees, short } from "../lib";
+import { api, lakh, PAYMENT_ROLES, rupees, short } from "../lib";
 
 const TASKS = "/app/approvals";
-const NEXT = {
+// What to do next, by role; the amounts are the company's own sign-off amounts (Admin page), L("legal_value") = "Rs 10 lakh"
+const NEXT = (L, lim) => ({
   requester: { text: "When your department needs something, raise a purchase requisition. The Purchase Manager approves it, then Procurement asks the vendor.", primary: { to: "/app/requisitions", label: "Raise a requisition", icon: ClipboardList } },
-  purchase_manager: { text: "Approve the requisitions that need you, and sign off purchases of Rs 2 lakh or more.", primary: { to: TASKS, label: "Open my tasks", icon: ShieldCheck }, secondary: { to: "/app/requisitions", label: "Requisitions", icon: ClipboardList } },
+  purchase_manager: { text: `Approve the requisitions that need you, and sign off purchases of ${L("purchase_manager_value")} or more.`, primary: { to: TASKS, label: "Open my tasks", icon: ShieldCheck }, secondary: { to: "/app/requisitions", label: "Requisitions", icon: ClipboardList } },
   stores: { text: "When goods arrive against a purchase order, check them and record the goods received note (GRN).", primary: { to: TASKS, label: "Open my tasks", icon: FileCheck2 } },
   accounts_payable: { text: "Match each purchase order, goods received note and tax invoice, then release the payment.", primary: { to: TASKS, label: "Open my tasks", icon: IndianRupee } },
   credit_controller: { text: "Sign off deals that give long credit to medium- or high-risk customers. The dashboard shows the cash still to come in.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
-  legal_manager: { text: "Review the contract of every deal of Rs 10 lakh or more before it is signed. The contract checker reads clauses for you.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/contracts", label: "Check a contract", icon: FileSearch } },
-  director: { text: "Sign deals of Rs 25 lakh or more and any discount of 10% or more. The dashboard and the audit log show the whole picture.", primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
+  legal_manager: { text: `Review the contract of every deal of ${L("legal_value")} or more before it is signed. The contract checker reads clauses for you.`, primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/contracts", label: "Check a contract", icon: FileSearch } },
+  director: { text: `Sign deals of ${L("director_value")} or more and any discount of ${lim ? `${+lim.director_discount}%` : "..."} or more. The dashboard and the audit log show the whole picture.`, primary: { to: TASKS, label: "Open my sign-offs", icon: PenLine }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
   accounts_receivable: { text: "Issue the tax invoice once the sales order is confirmed, and confirm each payment when the money arrives.", primary: { to: TASKS, label: "Open my tasks", icon: FileCheck2 }, secondary: { to: "/app/insights", label: "Cash forecast", icon: Trophy } },
   procurement_officer: { text: "Start with a purchase request, or prepare first by reading the vendors' quotations.", primary: { to: "/app/deals?new=1", label: "New purchase request", icon: Plus }, secondary: { to: "/app/quotes", label: "Read quotations", icon: FileSearch } },
   salesperson: { text: "Requests from buyers arrive in Deals. Meera negotiates for you inside the rules; open a deal to watch her or take over.", primary: { to: "/app/deals", label: "Open my deals", icon: Handshake } },
   sales_manager: { text: "Approve the deals that need you, then check the dashboard for cash coming in and anything unusual.", primary: { to: "/app/approvals", label: "Open approvals", icon: ShieldCheck }, secondary: { to: "/app/insights", label: "Dashboard", icon: Trophy } },
   finance_head: { text: "Approve the purchases that need you, and check quotations and contracts before money leaves.", primary: { to: "/app/approvals", label: "Open approvals", icon: ShieldCheck }, secondary: { to: "/app/contracts", label: "Check a contract", icon: FileSearch } },
-};
+});
 
 function greeting() {
   const h = new Date().getHours();
@@ -40,14 +41,18 @@ function Row({ to, title, sub, right, icon: Icon = ArrowRight, tone = "pine" }) 
 }
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, health } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [deals, setDeals] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [lim, setLim] = useState(null);
   const [code, setCode] = useState("");
   const seller = user.side === "seller";
+  // the test clock moves "today" for everyone: an administrator's tool (and the seller's staff while rehearsing in practice mode)
+  const canMoveClock = seller && (user.is_admin || health?.demo_mode);
+  useEffect(() => { api("/api/meta").then((m) => setLim(m.limits)).catch(() => {}); }, []);
 
   const load = () => {
     api("/api/digest").then(setD).catch((e) => toast(e.message, "stop"));
@@ -71,7 +76,7 @@ export default function Home() {
   const telegram = async () => setCode((await api("/api/telegram/code", { method: "POST" })).code);
 
   const count = (lane) => deals.filter((x) => x.lane === lane).length;
-  const next = NEXT[user.role];
+  const next = NEXT((k) => (lim ? lakh(lim[k]) : "..."), lim)[user.role];
   const g = d?.digest;
   const day = d ? new Date(d.as_of + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
   const needs = g ? [...g.actions.map((a) => ({ ...a, kind: "move" })), ...g.approvals.map((a) => ({ ...a, kind: "approve" }))] : [];
@@ -82,7 +87,7 @@ export default function Home() {
     <motion.div variants={stagger} initial="hidden" animate="show" className="mx-auto max-w-6xl space-y-6">
       <motion.div variants={fadeUp} className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-sm text-ink-mute">{day || <span className="skeleton h-4 w-40" />}{d?.offset > 0 && <Badge tone="gold">demo clock +{d.offset} days</Badge>}</div>
+          <div className="flex items-center gap-2 text-sm text-ink-mute">{day || <span className="skeleton h-4 w-40" />}{d?.offset > 0 && <Badge tone="gold">test clock +{d.offset} days</Badge>}</div>
           <h1 className="mt-1 text-4xl font-semibold">{greeting()}, {user.name.split(" ")[0]}.</h1>
           <p className="mt-2 max-w-2xl text-ink-soft">{next.text}</p>
         </div>
@@ -173,10 +178,10 @@ export default function Home() {
               <details className="mt-4 text-sm"><summary className="cursor-pointer text-ink-mute">Preview today's message</summary><pre className="mt-2 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 font-sans text-xs text-ink-soft">{d?.text}</pre></details>
             </div>
           </Card>
-          {seller && (
+          {canMoveClock && (
             <Card className="p-5">
-              <h2 className="text-lg font-semibold">Demo clock</h2>
-              <p className="mt-1 text-sm text-ink-mute">Move the date forward to see payment reminders and overdue alerts appear, then reset it.</p>
+              <h2 className="text-lg font-semibold">Test clock</h2>
+              <p className="mt-1 text-sm text-ink-mute">To check the payment reminders and overdue alerts before real payments fall due: move the date forward, then reset it. It moves "today" for everyone in both companies.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" onClick={() => clock(7)}>+7 days</Button>
                 <Button size="sm" variant="ghost" onClick={() => clock(30)}>+30 days</Button>

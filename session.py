@@ -25,7 +25,7 @@ import strategy
 from agents import Turn
 from orchestrator import Orchestrator, deal_status
 from rag import PolicyIndex
-from rules import SellerPolicy
+from rules import SellerPolicy, seller_policy
 from scenarios import Scenario
 from scoring import Approval, Health
 from tools import Offer, margin_percent
@@ -188,7 +188,7 @@ class Store:
             "approved_automatically": "won", "approved_by_manager": "won", "approved_after_signoffs": "won", "rejected_by_manager": "lost",
             "rejected_in_signoff": "lost"}.get(s.status, "negotiating")
         if s.final_offer is not None:
-            o, rate = s.final_offer, SellerPolicy().cost_of_capital_percent
+            o, rate = s.final_offer, seller_policy().cost_of_capital_percent
             con.execute("UPDATE deals SET discount_percent=?, advance_percent=?, payment_days=?, freebies_cost=?, "
                         "margin_percent=?, status=? WHERE deal_id=?",
                         (o.discount_percent, o.advance_percent, o.payment_days, o.freebies_cost,

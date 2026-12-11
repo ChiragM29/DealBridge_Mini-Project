@@ -9,7 +9,7 @@ import re
 
 import llm as llm_module
 import tools
-from rules import SellerPolicy
+from rules import SellerPolicy, seller_policy
 from scenarios import Scenario
 from scoring import Approval
 from tools import Offer
@@ -28,7 +28,7 @@ def facts(side: str, offer: Offer, s: Scenario, ap: Approval) -> list[str]:
              f"advance {offer.advance_percent:g}%, payment in {offer.payment_days} days, "
              f"free extras worth {_inr(offer.freebies_cost)}.")
     if side == "seller":
-        rate = SellerPolicy().cost_of_capital_percent
+        rate = seller_policy().cost_of_capital_percent
         lines = [
             terms, f"Customer: {s.customer_name}, risk level {s.customer_risk}.",
             f"Deal value after discount: {_inr(tools.revenue(offer))}.",
@@ -140,7 +140,7 @@ def template_in(lang: str, side: str, offer: Offer, s: Scenario, ap: Approval) -
     lines = [w["deal"].format(qty=offer.qty, product=s.product_name, discount=offer.discount_percent, advance=offer.advance_percent,
                               days=offer.payment_days, free=_inr(offer.freebies_cost))]
     if side == "seller":
-        rate = SellerPolicy().cost_of_capital_percent
+        rate = seller_policy().cost_of_capital_percent
         lines += [w["customer"].format(name=s.customer_name, risk=w["risk"][s.customer_risk]), w["value"].format(value=_inr(tools.revenue(offer))),
                   w["margin"].format(margin=tools.margin_percent(offer, s.unit_cost, rate)), w["unpaid"].format(unpaid=_inr(tools.credit_exposure(offer)))]
     else:

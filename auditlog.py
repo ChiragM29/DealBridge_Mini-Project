@@ -6,15 +6,18 @@
   permission_denied    a role tried something its side or role may not do
   manager_decision     a Sales Manager or Finance Head approved or rejected
   login_failed         a wrong password (the username is logged, never the password)
+  admin_change         an administrator changed the company's set-up on the Admin page: staff, details, rules, lists (never a password)
+  password_changed     a person chose a new password of their own (only who, never the password)
 
-The log is append-only from the application's side: nothing here updates or deletes a row. The two managers can read it on the Audit log page.
+The log is append-only from the application's side: nothing here updates or deletes a row. The managers can read it on the Audit log page.
 """
 import json
 
 import db
 
 EVENTS = ("blocked_ai_move", "fallback_used", "blocked_human_move", "permission_denied", "manager_decision", "login_failed",
-          "signoff_decision", "fulfilment_step", "requisition")  # the last three: the companies' paperwork (authority.py)
+          "signoff_decision", "fulfilment_step", "requisition",  # the companies' paperwork (authority.py)
+          "admin_change", "password_changed")  # the Admin page and the people's own passwords
 
 
 def record(db_path: str, event: str, actor: str = "", deal_id: int | None = None, detail=None) -> None:

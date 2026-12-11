@@ -26,7 +26,21 @@ CREATE TABLE IF NOT EXISTS products (
     product_id INTEGER PRIMARY KEY,
     name       TEXT NOT NULL UNIQUE,
     unit_cost  REAL NOT NULL CHECK (unit_cost > 0),
-    list_price REAL NOT NULL CHECK (list_price > 0)
+    list_price REAL NOT NULL CHECK (list_price > 0),
+    hsn        TEXT NOT NULL DEFAULT ''  -- the GST invoice's HSN code, when the Admin page gave one
+);
+
+-- the buying company's vendor list (the Admin page; first filled from data/vendors.csv)
+CREATE TABLE IF NOT EXISTS vendors (
+    vendor_id            INTEGER PRIMARY KEY,
+    name                 TEXT NOT NULL UNIQUE,
+    city                 TEXT NOT NULL DEFAULT '',
+    risk_level           TEXT NOT NULL CHECK (risk_level IN ('low', 'medium', 'high')),
+    price_factor         REAL NOT NULL DEFAULT 1.0,
+    cost_factor          REAL NOT NULL DEFAULT 1.0,
+    delivery_fee_percent REAL NOT NULL DEFAULT 0,
+    install_fee_percent  REAL NOT NULL DEFAULT 0,
+    years_trading        INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS deals (
@@ -72,7 +86,10 @@ CREATE TABLE IF NOT EXISTS users (
     username      TEXT NOT NULL UNIQUE,
     full_name     TEXT NOT NULL,
     role          TEXT NOT NULL CHECK (role IN (ROLE_LIST)),
-    password_hash TEXT NOT NULL
+    password_hash TEXT NOT NULL,
+    is_admin      INTEGER NOT NULL DEFAULT 0,  -- runs the company's set-up on the Admin page
+    active        INTEGER NOT NULL DEFAULT 1,  -- 0: switched off by an administrator, cannot log in
+    must_change   INTEGER NOT NULL DEFAULT 0   -- 1: a temporary password, to be changed at the next login
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (
@@ -181,6 +198,45 @@ def _migrate(con: sqlite3.Connection) -> None:
     finally:
         con.execute("PRAGMA foreign_keys = ON")
 
+NEW_COLUMNS = (  # added to a database made before the Admin page (ALTER TABLE keeps every row)
+    ("users", "is_admin", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "active", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "must_change", "INTEGER NOT NULL DEFAULT 0"),
+    ("products", "hsn", "TEXT NOT NULL DEFAULT ''"),
+)
+FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs its set-up until they name others
+
+
+def _add_columns(con: sqlite3.Connection) -> None:
+    for table, column, declaration in NEW_COLUMNS:
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+            if (table, column) == ("users", "is_admin"):
+                con.execute(f"UPDATE users SET is_admin = 1 WHERE role IN ({', '.join('?' * len(FIRST_ADMINS))})", FIRST_ADMINS)
+
+
+def load_vendors(con: sqlite3.Connection, data_dir: str = "data") -> int:
+    """Fill the vendor list from data/vendors.csv once, the first time (an administrator may empty it later on purpose)."""
+    if con.execute("SELECT 1 FROM settings WHERE key = 'vendors_loaded'").fetchone() is None:
+        if con.execute("SELECT COUNT(*) FROM vendors").fetchone()[0] == 0:
+            df = pd.read_csv(Path(data_dir) / "vendors.csv")
+            df.to_sql("vendors", con, if_exists="append", index=False)
+        con.execute("INSERT INTO settings (key, value) VALUES ('vendors_loaded', '1')")
+        con.commit()
+    return con.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]
+
+
+def load_hsn(con: sqlite3.Connection, codes: dict) -> None:
+    """Write the built-in products' HSN codes (company.DEFAULT_HSN) into the product list once, so the Admin page shows and edits the
+    codes the invoices print (an administrator may clear one later on purpose)."""
+    if con.execute("SELECT 1 FROM settings WHERE key = 'hsn_loaded'").fetchone() is None:
+        for name, code in codes.items():
+            con.execute("UPDATE products SET hsn = ? WHERE name = ? AND hsn = ''", (code, name))
+        con.execute("INSERT INTO settings (key, value) VALUES ('hsn_loaded', '1')")
+        con.commit()
+
+
 SEED_TABLES = ("customers", "products", "deals")  # load order matters: deals refer to the others
 
 
@@ -199,6 +255,7 @@ def init_db(path: str = DEFAULT_DB) -> sqlite3.Connection:
     con = connect(path)
     con.executescript(SCHEMA)
     _migrate(con)
+    _add_columns(con)
     con.commit()
     return con
 

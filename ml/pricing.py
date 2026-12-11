@@ -22,7 +22,7 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 import tools
 from generate_data import QTY_RANGE, generate, win_probability
 from ml.validation import make_folds
-from rules import SellerPolicy, check_seller_offer, repair_seller_offer
+from rules import SellerPolicy, check_seller_offer, repair_seller_offer, seller_policy
 from tools import Offer
 
 WIN_FEATURES = ("discount_percent", "payment_days", "advance_percent", "size_small", "size_medium")
@@ -82,11 +82,12 @@ class Pick:
 
 
 def feasible_offers(qty: int, list_price: float, unit_cost: float, customer_risk: str,
-                    policy: SellerPolicy = SellerPolicy()) -> list[Offer]:
+                    policy: SellerPolicy | None = None) -> list[Offer]:
     """Every offer on the grid that breaks no seller rule (checked by the rule checker, not by the model).
 
     The advance the policy requires for this customer is added to the grid when it lies inside the range of past deals.
     """
+    policy = policy or seller_policy()
     required = policy.required_advance_percent.get(customer_risk)
     advances = sorted({*GRID_ADVANCE, required} if required is not None and required <= max(GRID_ADVANCE) else GRID_ADVANCE)
     offers = []
@@ -101,8 +102,9 @@ def feasible_offers(qty: int, list_price: float, unit_cost: float, customer_risk
     return offers
 
 
-def standard_terms(offers: list[Offer], customer_risk: str, policy: SellerPolicy = SellerPolicy()) -> list[Offer]:
+def standard_terms(offers: list[Offer], customer_risk: str, policy: SellerPolicy | None = None) -> list[Offer]:
     """The offers that keep the usual payment period and the policy's advance, so only the discount differs."""
+    policy = policy or seller_policy()
     advance = policy.required_advance_percent[customer_risk]
     return [o for o in offers if o.payment_days == FIXED_DAYS and o.advance_percent == advance]
 
@@ -118,11 +120,12 @@ def pick_best(offers: list[Offer], p_win, unit_cost: float, rate_percent: float)
 
 def fixed_discount_offer(qty: int, list_price: float, unit_cost: float, customer_risk: str,
                          discount: float = FIXED_DISCOUNT, days: int = FIXED_DAYS,
-                         policy: SellerPolicy = SellerPolicy()) -> Offer | None:
+                         policy: SellerPolicy | None = None) -> Offer | None:
     """The same-for-everyone baseline: a fixed discount and payment period, with the advance the policy requires.
 
     If that breaks a rule (for example a thin margin) it is moved to the closest allowed offer; None if none exists.
     """
+    policy = policy or seller_policy()
     offer = Offer(qty, list_price, discount, policy.required_advance_percent[customer_risk], days, 0.0)
     return repair_seller_offer(offer, unit_cost, customer_risk, policy)
 
@@ -154,7 +157,7 @@ class WinModel:
                 **{name: float(v) for name, v in zip(WIN_FEATURES, self.model.coef_[0])}}
 
     def recommend(self, qty: int, list_price: float, unit_cost: float, customer_risk: str, size: str,
-                  policy: SellerPolicy = SellerPolicy(), discount_only: bool = True) -> Pick | None:
+                  policy: SellerPolicy | None = None, discount_only: bool = True) -> Pick | None:
         """The allowed offer with the best expected profit, or None when no allowed offer exists.
 
         None also means that every allowed offer needs terms outside the range of the past deals (for example a very
@@ -164,6 +167,7 @@ class WinModel:
         is chosen. Letting the model also choose payment days and advance only pays off with a long history of deals
         (see eval_pricing.py): with 500 past deals the estimates are too noisy.
         """
+        policy = policy or seller_policy()
         offers = feasible_offers(qty, list_price, unit_cost, customer_risk, policy)
         if discount_only:
             offers = standard_terms(offers, customer_risk, policy)

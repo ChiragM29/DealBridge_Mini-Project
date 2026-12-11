@@ -11,7 +11,8 @@ const LISTED = "#00897A", HIDDEN = "#B97800";
 const DEMO = ["quote_demo_a.pdf", "quote_demo_b.pdf"];
 const TYPES = [".pdf", ".jpg", ".jpeg", ".png"];
 const MAX_FILES = 10, MAX_MB = 15; // the same limits as api.py
-const sampleLabel = (n) => n.replace("quote_", "").replace(/\.(pdf|jpg)$/, (m) => (m === ".jpg" ? " (photo)" : ""));
+// quote_demo_a.pdf -> "example A" (the two quotations made for comparing; the files keep their names, which the report uses)
+const sampleLabel = (n) => n.replace("quote_", "").replace(/\.(pdf|jpg)$/, (m) => (m === ".jpg" ? " (photo)" : "")).replace(/^demo_([a-z])/, (m, x) => `example ${x.toUpperCase()}`);
 const sampleEntry = (n) => ({ key: `s:${n}`, kind: "sample", name: n, url: `/api/quotes/samples/${encodeURIComponent(n)}` });
 const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 // The names the server gives the list (quotes.unique_name), so the list and the results agree: a second "Quotation.pdf" is "Quotation (2).pdf"
@@ -72,7 +73,7 @@ function QuoteCard({ q, index, doc }) {
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">{/* in a narrow column the reading badge moves down, so the file name and the vendor keep their room */}
           <div className="min-w-0 max-w-full">
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-mute">
-              <Place n={q.position} /><span className="min-w-0 break-all" title={q.name}>{q.name}</span><span className="shrink-0">· {q.source === "file" ? "your file" : "sample"}</span>
+              <Place n={q.position} /><span className="min-w-0 break-all" title={q.name}>{q.name}</span><span className="shrink-0">· {q.source === "file" ? "your file" : "example"}</span>
               {doc?.url && <a href={doc.url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-0.5 font-medium text-pine-700 hover:underline">open <ExternalLink className="h-3 w-3" /></a>}
             </div>
             <h3 className="text-xl font-semibold">{q.vendor || "Vendor's name not found"}</h3>
@@ -142,7 +143,7 @@ export default function Quotes() {
     if (added.length) change([...chosen, ...added]);
   };
   const read = async () => {
-    if (!chosen.length) return toast("Choose a quotation first: upload one, or pick a sample.", "stop");
+    if (!chosen.length) return toast("Choose a quotation first: upload one, or pick an example.", "stop");
     const sent = chosen;
     const mine = ++request.current;
     setBusy(true); setR(null);
@@ -183,7 +184,7 @@ export default function Quotes() {
             <input ref={input} type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { addFiles([...e.target.files]); e.target.value = ""; }} />
           </div>
           <div>
-            <div className="flex items-center justify-between"><span className="label">Or pick samples</span><button onClick={() => change(DEMO.map(sampleEntry))} className="text-xs font-medium text-pine-700 hover:underline">just the two demo quotes</button></div>
+            <div className="flex items-center justify-between"><span className="label">Or pick example quotations</span><button onClick={() => change(DEMO.map(sampleEntry))} className="text-xs font-medium text-pine-700 hover:underline">just the two examples</button></div>
             <div className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">{samples.map((n) => {
               const at = chosen.findIndex((c) => c.key === `s:${n}`);
               return <button key={n} onClick={() => toggle(n)} aria-pressed={at >= 0} title={at >= 0 ? `Number ${at + 1} in the list: click to take it out` : `Add ${n} to the list`} className={`chip border ${at >= 0 ? "border-pine-700 bg-pine-700 text-white" : "border-paper-line bg-white text-ink-soft"}`}>{at >= 0 && <b className="mr-0.5">{at + 1}.</b>}{sampleLabel(n)}</button>;
@@ -197,7 +198,7 @@ export default function Quotes() {
                 <li key={c.key} className="flex items-center gap-2 rounded-lg bg-paper px-3 py-1.5">
                   <Place n={i + 1} />
                   <span className="min-w-0 flex-1 truncate" title={names[i] === c.name ? c.name : `${c.name}, shown as ${names[i]} because an earlier one has the same name`}>{names[i]}</span>
-                  <span className="shrink-0 text-[11px] text-ink-mute">{c.kind === "file" ? "your file" : "sample"}</span>
+                  <span className="shrink-0 text-[11px] text-ink-mute">{c.kind === "file" ? "your file" : "example"}</span>
                   <a href={c.url} target="_blank" rel="noreferrer" title="Open this quotation" className="shrink-0 text-ink-mute hover:text-pine-700"><ExternalLink className="h-3.5 w-3.5" /></a>
                   <button onClick={() => change(chosen.filter((x) => x.key !== c.key))} title="Take it out of the list" className="shrink-0"><X className="h-3.5 w-3.5 text-ink-mute" /></button>
                 </li>))}</ol>}
@@ -209,7 +210,7 @@ export default function Quotes() {
         <div className="min-w-0 space-y-6">{/* min-w-0 and minmax(0,1fr): the results take the room there is, and long names are cut short with "…" instead of pushing the column past the edge of the screen */}
           {!r && !busy && (chosen.length
             ? <Empty icon={FileSearch} title="Ready to read.">Press the button to read exactly the {chosen.length > 1 ? `${chosen.length} quotations` : "quotation"} in your list.</Empty>
-            : <Empty icon={FileSearch} title="Nothing read yet.">Pick the two demo quotes to see a cheaper-looking quote that is not really cheaper.</Empty>)}
+            : <Empty icon={FileSearch} title="Nothing read yet.">Pick the two example quotations to see a cheaper-looking quote that is not really cheaper.</Empty>)}
           {busy && <div className="space-y-4"><div className="skeleton h-40" /><div className="skeleton h-64" /></div>}
           {r && <p className="text-sm text-ink-soft">Read {r.sent.length > 1 ? `these ${r.sent.length} quotations, in the order of your list` : "this quotation"}: {r.chosen.map((c) => `${c.position}. ${c.name}`).join(", ")}.</p>}
           <AnimatePresence>

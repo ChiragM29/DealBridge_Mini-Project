@@ -7,10 +7,16 @@ The salesperson and the procurement officer negotiate (or let their AI do it); t
 others sign off by authority or do their step after the deal (authority.py).
 Passwords are stored as salted PBKDF2 hashes (never in plain text), and repeated wrong passwords lock the
 account for a short time.
+
+Each company runs its own staff list on the Admin page: an administrator (at first the Director and the Finance Head) adds people
+with a temporary password that they must change at their first login, changes their role inside the same company, sets a new
+temporary password when one is forgotten, and switches off an account when someone leaves (the account stays, so the history keeps
+their name, but it can no longer log in). A company always keeps at least one active administrator.
 """
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -48,6 +54,9 @@ ROLE_PAGES = {  # the pages of the old Streamlit app (app.py); the new website's
 MANAGER_FOR_SIDE = {"seller": "sales_manager", "buyer": "finance_head"}
 ITERATIONS = 200_000
 MIN_PASSWORD_LENGTH = 8
+FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs its set-up at first (same as db.FIRST_ADMINS)
+USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,29}")
+COMMON_PASSWORDS = {"password", "password1", "12345678", "123456789", "1234567890", "qwerty123", "dealbridge", "welcome1", "admin123"}
 
 DEMO_USERS = (
     ("sales", "Asha Rao", "salesperson"),
@@ -69,12 +78,19 @@ class TooManyAttempts(Exception):
     """Raised while an account is locked after repeated wrong passwords."""
 
 
+class AccountOff(Exception):
+    """Raised when the right password is given for an account an administrator has switched off."""
+
+
 @dataclass(frozen=True)
 class User:
     user_id: int
     username: str
     full_name: str
     role: str
+    is_admin: bool = False
+    active: bool = True
+    must_change: bool = False
 
     @property
     def side(self) -> str:
@@ -143,7 +159,15 @@ THROTTLE = LoginThrottle()
 
 # ---------------------------------------------------------------------- users
 
-def create_user(con: sqlite3.Connection, username: str, full_name: str, role: str, password: str) -> int:
+def _user(row) -> User:
+    keys = row.keys()
+    return User(row["user_id"], row["username"], row["full_name"], row["role"],
+                bool(row["is_admin"]) if "is_admin" in keys else False, bool(row["active"]) if "active" in keys else True,
+                bool(row["must_change"]) if "must_change" in keys else False)
+
+
+def create_user(con: sqlite3.Connection, username: str, full_name: str, role: str, password: str, is_admin: bool = False,
+                must_change: bool = False) -> int:
     if role not in ROLES:
         raise ValueError(f"role must be one of {ROLES}")
     username = username.strip()
@@ -151,8 +175,8 @@ def create_user(con: sqlite3.Connection, username: str, full_name: str, role: st
         raise ValueError("username cannot be empty")
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
-    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)",
-                      (username, full_name, role, hash_password(password)))
+    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash, is_admin, must_change) VALUES (?, ?, ?, ?, ?, ?)",
+                      (username, full_name, role, hash_password(password), int(is_admin), int(must_change)))
     con.commit()
     return cur.lastrowid
 
@@ -170,12 +194,15 @@ def authenticate(con: sqlite3.Connection, username: str, password: str, throttle
         throttle.failed(username)
         return None
     throttle.succeeded(username)
-    return User(row["user_id"], row["username"], row["full_name"], row["role"])
+    user = _user(row)
+    if not user.active:  # said only after the right password, so it does not tell a stranger which names exist
+        raise AccountOff("This account is switched off. Ask your company's administrator.")
+    return user
 
 
 def get_user(con: sqlite3.Connection, username: str) -> User | None:
     row = con.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
-    return User(row["user_id"], row["username"], row["full_name"], row["role"]) if row else None
+    return _user(row) if row else None
 
 
 def can_open(role: str, page: str) -> bool:
@@ -191,7 +218,7 @@ def add_missing_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.
     for username, full_name, role in DEMO_USERS:
         if username.lower() not in have:
             password = secrets.token_urlsafe(9)
-            create_user(con, username, full_name, role, password)
+            create_user(con, username, full_name, role, password, is_admin=role in FIRST_ADMINS)
             lines.append(f"{username:10} {password:14} {ROLE_LABEL[role]}")
             added.append(username)
     if lines:
@@ -209,8 +236,114 @@ def seed_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -
     lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""]
     for username, full_name, role in DEMO_USERS:
         password = secrets.token_urlsafe(9)
-        create_user(con, username, full_name, role, password)
+        create_user(con, username, full_name, role, password, is_admin=role in FIRST_ADMINS)
         lines.append(f"{username:10} {password:14} {ROLE_LABEL[role]}")
     with open(out_path, "w", encoding="utf8") as f:
         f.write("\n".join(lines) + "\n")
     return [u for u, _, _ in DEMO_USERS]
+
+
+# ------------------------------------------------------------------- a company's staff (the Admin page)
+
+def check_new_password(username: str, password: str) -> None:
+    """ValueError with a plain reason when a new password is too weak."""
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"The password must have at least {MIN_PASSWORD_LENGTH} characters.")
+    if len(password) > 128:
+        raise ValueError("The password is too long (at most 128 characters).")
+    if password.strip().lower() == username.strip().lower() or password.lower() in COMMON_PASSWORDS:
+        raise ValueError("That password is too easy to guess. Choose another one.")
+
+
+def staff(con: sqlite3.Connection, side: str) -> list[dict]:
+    """Everyone in one company, in the order of the company's roles."""
+    order = {r: i for i, r in enumerate(ROLES)}
+    out = [{"username": u.username, "name": u.full_name, "role": u.role, "label": ROLE_LABEL[u.role], "is_admin": u.is_admin,
+            "active": u.active, "must_change": u.must_change}
+           for u in (_user(r) for r in con.execute("SELECT * FROM users"))
+           if ROLE_SIDE[u.role] == side]
+    return sorted(out, key=lambda x: (not x["active"], order[x["role"]], x["name"].lower()))
+
+
+def _same_company(con, by: User, username: str) -> User:
+    target = get_user(con, username)
+    if target is None or ROLE_SIDE[target.role] != by.side:
+        raise KeyError(f"There is no {username} in your company.")
+    return target
+
+
+def _admins_left(con, side: str, without: str) -> int:
+    return sum(1 for r in con.execute("SELECT * FROM users WHERE is_admin = 1 AND active = 1")
+               if ROLE_SIDE[r["role"]] == side and r["username"].lower() != without.lower())
+
+
+def add_staff(con: sqlite3.Connection, by: User, username: str, full_name: str, role: str, password: str, is_admin: bool = False) -> User:
+    """A new person in the administrator's own company, with a temporary password they must change at their first login."""
+    username, full_name = username.strip(), " ".join(full_name.split())
+    if not USERNAME.fullmatch(username):
+        raise ValueError("The username needs 3 to 30 letters, digits, dots, dashes or underscores, starting with a letter or digit.")
+    if not 2 <= len(full_name) <= 60 or any(ch in full_name for ch in "<>"):
+        raise ValueError("Write the person's full name (2 to 60 characters).")
+    if role not in ROLES or ROLE_SIDE[role] != by.side:
+        raise ValueError("Choose one of your own company's roles.")
+    if get_user(con, username) is not None:
+        raise ValueError(f"The username {username} is taken. Choose another one.")
+    check_new_password(username, password)
+    create_user(con, username, full_name, role, password, is_admin=is_admin, must_change=True)
+    return get_user(con, username)
+
+
+def update_staff(con: sqlite3.Connection, by: User, username: str, full_name: str | None = None, role: str | None = None,
+                 is_admin: bool | None = None, active: bool | None = None) -> User:
+    """Change a person's name, role (inside the company), administrator right or whether the account may log in."""
+    target = _same_company(con, by, username)
+    me = target.username.lower() == by.username.lower()
+    changes = {}
+    if full_name is not None:
+        name = " ".join(full_name.split())
+        if not 2 <= len(name) <= 60 or any(ch in name for ch in "<>"):
+            raise ValueError("Write the person's full name (2 to 60 characters).")
+        changes["full_name"] = name
+    if role is not None and role != target.role:
+        if role not in ROLES or ROLE_SIDE[role] != by.side:
+            raise ValueError("Choose one of your own company's roles.")
+        if me:
+            raise ValueError("You cannot change your own role. Ask another administrator.")
+        changes["role"] = role
+    if is_admin is not None and bool(is_admin) != target.is_admin:
+        if me:
+            raise ValueError("You cannot change your own administrator right. Ask another administrator.")
+        if not is_admin and _admins_left(con, by.side, target.username) == 0:
+            raise ValueError("Your company must keep at least one active administrator.")
+        changes["is_admin"] = int(bool(is_admin))
+    if active is not None and bool(active) != target.active:
+        if me:
+            raise ValueError("You cannot switch off your own account.")
+        if not active and target.is_admin and _admins_left(con, by.side, target.username) == 0:
+            raise ValueError("Your company must keep at least one active administrator.")
+        changes["active"] = int(bool(active))
+    if changes:
+        con.execute(f"UPDATE users SET {', '.join(f'{k} = ?' for k in changes)} WHERE user_id = ?", [*changes.values(), target.user_id])
+        con.commit()
+    return get_user(con, target.username)
+
+
+def reset_password(con: sqlite3.Connection, by: User, username: str, password: str) -> None:
+    """A new temporary password for someone who forgot theirs; they choose their own at their next login."""
+    target = _same_company(con, by, username)
+    check_new_password(target.username, password)
+    con.execute("UPDATE users SET password_hash = ?, must_change = 1 WHERE user_id = ?", (hash_password(password), target.user_id))
+    con.commit()
+
+
+def change_password(con: sqlite3.Connection, username: str, current: str, new: str) -> User:
+    """A person changes their own password; the current one must be right and the new one different."""
+    row = con.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
+    if row is None or not verify_password(current, row["password_hash"]):
+        raise PermissionError("Your current password is not right.")
+    if new == current:
+        raise ValueError("Choose a password different from the current one.")
+    check_new_password(row["username"], new)
+    con.execute("UPDATE users SET password_hash = ?, must_change = 0 WHERE user_id = ?", (hash_password(new), row["user_id"]))
+    con.commit()
+    return get_user(con, row["username"])

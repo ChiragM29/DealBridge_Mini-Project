@@ -21,7 +21,7 @@ const SCRIPT = [
   { side: "seller", mood: "😌", text: "Great, we accept 10% off, 10% advance, 45 days to pay, free extras worth Rs 6,000. Looking forward to working together.", d: 10, accept: true },
 ];
 
-function DemoRoom() {
+function ExampleRoom() {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     const wait = shown >= SCRIPT.length ? 5200 : shown === 0 ? 700 : 2300;
@@ -136,7 +136,7 @@ export default function Landing() {
             DealBridge gives the seller and the buyer each an AI that bargains like a person: it gives ground step by step, trades terms, shows its mood and asks for one more round when a deal is close. Code checks every offer against the company rules, each side's private figures stay private, and the risky deals go to a manager.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-pine-700 px-6 py-3 font-medium text-white shadow-lift hover:bg-pine-800">Try the live demo <ArrowRight className="h-4 w-4" /></Link>
+            <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-pine-700 px-6 py-3 font-medium text-white shadow-lift hover:bg-pine-800">Log in to DealBridge <ArrowRight className="h-4 w-4" /></Link>
             <Link to="/how" className="inline-flex items-center gap-2 rounded-xl border border-paper-line bg-white px-6 py-3 font-medium hover:border-pine-200">See how it works</Link>
           </div>
           <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-mute">
@@ -146,8 +146,8 @@ export default function Landing() {
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.15 }}>
-          <DemoRoom />
-          <p className="mt-3 text-xs leading-relaxed text-ink-mute">A replay of deal 505, negotiated live by the two AIs on 11 Nov 2026, word for word. Three of Meera's messages are the plain fallback the rule gate sends when the model's wording fails a check.</p>
+          <ExampleRoom />
+          <p className="mt-3 text-xs leading-relaxed text-ink-mute">An example: deal 505, negotiated by the two AIs on 11 Nov 2026 and replayed here word for word. Three of Meera's messages are the plain fallback the rule gate sends when the model's wording fails a check.</p>
         </motion.div>
       </section>
 
@@ -206,7 +206,7 @@ export default function Landing() {
 
       <footer className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-10 text-sm text-ink-mute md:flex-row md:items-center md:justify-between">
         <Logo />
-        <p>Made by Chirag M, Ullasa and Supreeth Kumar · Guide: Dr. Aditya C R · Dept. of CSE (AI &amp; ML), VVCE Mysuru · <Link to="/survey" className="text-pine-700 underline">Seen a demo? Tell us in one minute</Link></p>
+        <p>Made by Chirag M, Ullasa and Supreeth Kumar · Guide: Dr. Aditya C R · Dept. of CSE (AI &amp; ML), VVCE Mysuru · <Link to="/survey" className="text-pine-700 underline">Used DealBridge? Tell us in one minute</Link></p>
       </footer>
     </div>
   );

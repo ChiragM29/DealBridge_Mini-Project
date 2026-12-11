@@ -38,7 +38,7 @@ export default function Contracts() {
       <p className="mt-1 max-w-2xl text-ink-soft">Find the clauses that put your side at risk before you sign: open-ended charges, payment terms outside policy, missing protections.</p>
       <div className="mt-6 grid gap-6 lg:grid-cols-[380px_1fr]">
         <Card className="h-fit space-y-4 p-5">
-          <Tabs tabs={[{ id: "sample", label: "Sample" }, { id: "paste", label: "Paste" }, { id: "file", label: "Upload" }]} value={how} onChange={setHow} />
+          <Tabs tabs={[{ id: "sample", label: "Example" }, { id: "paste", label: "Paste" }, { id: "file", label: "Upload" }]} value={how} onChange={setHow} />
           {how === "sample" && <select className="input" value={sample} onChange={(e) => setSample(e.target.value)}>{samples.map((s) => <option key={s}>{s}</option>)}</select>}
           {how === "paste" && <textarea className="input min-h-[180px]" placeholder="Paste the contract text" value={text} onChange={(e) => setText(e.target.value)} />}
           {how === "file" && <input type="file" accept=".pdf,.jpg,.jpeg,.png,.txt" onChange={(e) => setFile(e.target.files[0])} className="text-sm" />}
@@ -46,7 +46,7 @@ export default function Contracts() {
           <Button className="w-full" onClick={check} loading={busy}><ShieldAlert className="h-4 w-4" /> Check the contract</Button>
         </Card>
         <div className="space-y-4">
-          {!r && <Empty icon={FileText} title="No contract checked yet.">Try a sample contract to see what is found.</Empty>}
+          {!r && <Empty icon={FileText} title="No contract checked yet.">Try an example contract to see what is found.</Empty>}
           {r && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm text-ink-soft">{r.findings.length} findings, {r.findings.filter((f) => f.mine).length} affect the {user.side}{r.numbered ? "" : " (the clauses had no numbers, so they were split by headings)"}</div>

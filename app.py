@@ -746,7 +746,7 @@ def read_quotation(name: str, data: bytes, engine: str = "rapidocr"):
 
 
 def quote_card(name: str, reading, quote, budget: float | None) -> None:
-    policy = rules.BuyerPolicy()
+    policy = rules.buyer_policy()
     with st.container(border=True):
         st.subheader(f"{quote.vendor or 'Vendor not found'} ({name})")
         how = "read from the text of the PDF" if reading.method == "pdf text" else (

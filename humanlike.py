@@ -193,7 +193,7 @@ class HumanLike:
                       "the one we lean to. Pick the one that best answers what they asked for or seem to care about."]
             lines += [f"{k}: {strategy.terms(o)}" for k, o in plan.options.items()]
         if retrieved:
-            lines += ["", "YOUR COMPANY'S RULES (use them to give a reason; never quote an internal limit)", self._policy_text(retrieved)]
+            lines += ["", "YOUR COMPANY'S RULES (use them to give a reason; never quote an internal limit)", self._policy_text(retrieved, self.side)]
         lines += self._background()
         return "\n".join(lines)
 
