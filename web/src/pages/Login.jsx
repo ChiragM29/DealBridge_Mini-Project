@@ -89,7 +89,7 @@ export default function Login() {
         <Link to="/how" className="text-sm text-ink-soft hover:text-ink">How it works</Link>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 pb-16 pt-6">
-        <div className="grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
             <h1 className="text-4xl font-semibold">Log in to DealBridge</h1>
             <p className="mt-2 text-ink-soft">For the staff of {companyName(health, "seller")} and {companyName(health, "buyer").replace(/^The b/, "the b")}. Use the username and password your company's administrator gave you.</p>

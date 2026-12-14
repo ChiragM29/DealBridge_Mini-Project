@@ -1,6 +1,6 @@
 // The negotiation room's pieces: a message bubble, the "typing..." dots, the private "thinking" note and the lines between rounds.
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, Lightbulb, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, FileText, Lightbulb, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useState } from "react";
 import { PERSONA, short } from "../lib";
 import { Avatar } from "./ui";
@@ -112,8 +112,20 @@ export function RoundLine({ round, extra }) {
 }
 
 const SIDE_WORD = { seller: "seller", buyer: "buyer" };
+// After a deal is agreed: who signed (delegation of authority) and each step from order to payment, in words.
+const SIGNER_WORD = {
+  sales_manager: "Sales Manager", credit_controller: "Credit Controller", legal_manager: "Legal Manager", director: "Director",
+  purchase_manager: "Purchase Manager", finance_head: "Finance Head",
+};
+const STEP_WORD = {
+  invoice: "Accounts Receivable issued the tax invoice.",
+  goods_received: "Stores checked the goods and recorded the goods received note.",
+  payment_released: "Accounts Payable matched the order, the goods note and the invoice, and released the payment.",
+  payment_received: "Accounts Receivable confirmed the payment. The deal is paid.",
+};
+const plain = (key) => { const s = String(key || "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1) + "."; };
 export function EventLine({ e, mySide }) {
-  let icon = Clock, text = e.event, tone = "bg-paper-deep text-ink-soft", detail = null;
+  let icon = Clock, text = plain(e.event), tone = "bg-paper-deep text-ink-soft", detail = null;
   if (e.event === "extra_round") {
     text = "Both AIs were close and still moving, so they agreed on one more round.";
     tone = "bg-gold-100 text-gold-600";
@@ -128,6 +140,16 @@ export function EventLine({ e, mySide }) {
   } else if (e.event === "final_approval") {
     icon = ShieldCheck; tone = e.approved ? "bg-go/10 text-go" : "bg-stop/10 text-stop";
     text = `The ${e.side === "seller" ? "Sales Manager" : "Finance Head"} ${e.approved ? "approved" : "rejected"} the agreed deal.`;
+  } else if (e.event === "signoff") {
+    icon = ShieldCheck; tone = e.approved ? "bg-go/10 text-go" : "bg-stop/10 text-stop";
+    const who = SIGNER_WORD[e.role] || plain(e.role).slice(0, -1);
+    text = e.approved ? `The ${who} signed off the deal.` : `The ${who} refused to sign, so the deal ended.`;
+  } else if (e.event === "orders_issued") {
+    icon = FileText; tone = "bg-pine-50 text-pine-700";
+    text = "The purchase order and the sales order were issued.";
+  } else if (e.event === "fulfilment") {
+    icon = Check; tone = "bg-pine-50 text-pine-700";
+    text = STEP_WORD[e.step] || plain(e.step);
   }
   const Icon = icon;
   return (

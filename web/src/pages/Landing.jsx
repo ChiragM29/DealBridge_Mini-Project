@@ -170,7 +170,7 @@ export default function Landing() {
       </section>
 
       <section className="mx-auto max-w-6xl px-5 py-20">
-        <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr]">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <div>
             <div className="label">Why it feels human</div>
             <h2 className="mt-2 text-4xl font-semibold">Strategy in code, words by the language model, rules by the gate.</h2>

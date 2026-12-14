@@ -10,7 +10,7 @@ export default function Confetti({ pieces = 70 }) {
     color: COLORS[i % COLORS.length], w: 6 + Math.random() * 6, delay: Math.random() * 0.25,
   })), [pieces]);
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center overflow-visible">
+    <div aria-hidden="true" data-decoration="confetti" className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center overflow-visible">
       {bits.map((b) => (
         <motion.span key={b.id} className="absolute top-10 rounded-sm" style={{ width: b.w, height: b.w * 0.45, background: b.color }}
           initial={{ x: 0, y: 0, opacity: 1, rotate: 0 }} animate={{ x: b.x, y: [0, -120 - Math.random() * 80, b.y], opacity: [1, 1, 0], rotate: b.r }}

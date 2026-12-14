@@ -39,7 +39,7 @@ function SellerPrep({ deal }) {
   if (!x || !t) return <div className="grid gap-6 lg:grid-cols-2"><div className="skeleton h-96" /><div className="skeleton h-96" /></div>;
   const w = x.whatif, card = x.card, mem = x.memory, price = x.price, credit = x.credit;
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <Card className={`p-6 transition-opacity ${loading ? "opacity-70" : ""}`}>
         <div className="label">Try an offer before you make it</div>
         <h3 className="mt-1 text-2xl font-semibold">What if we offer {t.discount}% off?</h3>

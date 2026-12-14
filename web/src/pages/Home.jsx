@@ -104,7 +104,7 @@ export default function Home() {
         <Stat label="Won" value={count("won")} icon={CheckCircle2} tone="go" hint="agreed and approved" />
       </motion.div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <motion.div variants={fadeUp}>
           <Card className="p-5">
             <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Needs you now</h2>{g && <Badge tone={total ? "gold" : "go"}>{total || "all clear"}</Badge>}</div>

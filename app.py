@@ -22,6 +22,7 @@ import streamlit as st
 
 import auditlog
 import auth
+import company_settings
 import contracts
 import customer_card
 import dashboard
@@ -112,6 +113,28 @@ def cached_unusual(db_path: str, signature: tuple):
 def get_insights(db_path: str) -> Insights:
     """The models, trained once from the seller's own history. Only seller-side pages may show what they say."""
     return Insights(db_path)
+
+
+@st.cache_resource
+def settings_state(db_path: str) -> dict:
+    """Which version of the company's saved set-up this process has put in force (None: not yet)."""
+    return {"version": None}
+
+
+def settings_in_force(db_path: str) -> None:
+    """Put the rules, sign-off amounts and letterhead saved on the website's Admin page (company_settings.py) in force, as the
+    website does (api.py): one small read per page view, and the models are trained again after the set-up changed."""
+    con = db.connect(db_path)
+    try:
+        version = company_settings.version(con)
+        state = settings_state(db_path)
+        if state["version"] != version:
+            if state["version"] is not None:
+                get_insights.clear()
+            company_settings.apply(con)
+            state["version"] = version
+    finally:
+        con.close()
 
 
 def engine() -> Engine:
@@ -1139,6 +1162,7 @@ PAGE_FUNCS = {"Audit log": page_audit_log, "Morning digest": page_digest, "My pu
 def main() -> None:
     fullspeed.keep_full_speed()  # the server runs behind the browser, where Windows may slow it down (see fullspeed.py)
     get_store(DB_PATH)
+    settings_in_force(DB_PATH)
     user = st.session_state.get("user")
     if not user:
         login_screen()
