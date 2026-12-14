@@ -149,6 +149,7 @@ def test_an_administrator_cannot_lock_themself_out_or_touch_the_other_company(cl
     login(client, "salesmgr")
     assert client.get("/api/admin/staff").status_code == 200
     assert client.post("/api/admin/staff/director", json={"is_admin": False}).status_code == 200
+    assert client.post("/api/admin/staff/seller", json={"is_admin": False}).status_code == 200  # the company login is one too
     con = db.connect(api.db_path())
     try:
         assert auth.get_user(con, "director").is_admin is False

@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     is_admin      INTEGER NOT NULL DEFAULT 0,  -- runs the company's set-up on the Admin page
     active        INTEGER NOT NULL DEFAULT 1,  -- 0: switched off by an administrator, cannot log in
-    must_change   INTEGER NOT NULL DEFAULT 0   -- 1: a temporary password, to be changed at the next login
+    must_change   INTEGER NOT NULL DEFAULT 0,  -- 1: a temporary password, to be changed at the next login
+    all_roles     INTEGER NOT NULL DEFAULT 0   -- 1: a company login, which may work in every role of its own company
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (
@@ -202,6 +203,7 @@ NEW_COLUMNS = (  # added to a database made before the Admin page (ALTER TABLE k
     ("users", "is_admin", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "active", "INTEGER NOT NULL DEFAULT 1"),
     ("users", "must_change", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "all_roles", "INTEGER NOT NULL DEFAULT 0"),
     ("products", "hsn", "TEXT NOT NULL DEFAULT ''"),
 )
 FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs its set-up until they name others

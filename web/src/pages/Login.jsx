@@ -1,4 +1,5 @@
-// Log in with the username and password the company's administrator gave you. In practice mode only (python serve_web.py --demo,
+// Log in with your company's login (Buyer or Seller: one username for the whole company, which then switches between its roles on
+// the top bar), or with the username and password the company's administrator gave you. In practice mode only (python serve_web.py --demo,
 // for rehearsing a presentation) the twelve starting accounts can also log in with one click.
 import { motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, GraduationCap, KeyRound } from "lucide-react";
@@ -26,6 +27,7 @@ const ROLES = {
 };
 const SELLER_ROLES = ["salesperson", "sales_manager", "credit_controller", "legal_manager", "director", "accounts_receivable"];
 const roleLabel = (role) => role.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "); // as auth.ROLE_LABEL: Sales Manager
+const COMPANY_LOGINS = [{ side: "buyer", username: "buyer", word: "Buyer" }, { side: "seller", username: "seller", word: "Seller" }];
 const SIDES = [
   { side: "buyer", what: "the buying company", sub: "The need, the purchase and the payment." },
   { side: "seller", what: "the selling company", sub: "The sale, the sign-offs and the invoice." },
@@ -94,6 +96,22 @@ export default function Login() {
             <h1 className="text-4xl font-semibold">Log in to DealBridge</h1>
             <p className="mt-2 text-ink-soft">For the staff of {companyName(health, "seller")} and {companyName(health, "buyer").replace(/^The b/, "the b")}. Use the username and password your company's administrator gave you.</p>
             <form onSubmit={submit} className="card mt-6 grid gap-4 p-6">
+              <div>
+                <div className="label">Log in for</div>
+                <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-pine-50 p-1" role="group" aria-label="Log in for">
+                  {COMPANY_LOGINS.map((c) => {
+                    const on = form.username.trim().toLowerCase() === c.username;
+                    return (
+                      <button type="button" key={c.side} aria-pressed={on} onClick={() => { setForm((f) => ({ ...f, username: c.username })); setError(""); passwordBox.current?.focus(); }}
+                        className={`rounded-lg px-3 py-2 text-left transition ${on ? "bg-white shadow-sm ring-1 ring-pine-200" : "hover:bg-white/60"}`}>
+                        <div className={`text-sm font-semibold ${on ? "text-pine-800" : "text-ink-soft"}`}>{c.word}</div>
+                        <div className="truncate text-xs text-ink-mute">{companyName(health, c.side)}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-mute">Pick your company and type its password. Inside, switch between your company's roles from the top bar. Staff with their own account type their own username.</p>
+              </div>
               <Field label="Username"><input className="input" autoComplete="username" autoCapitalize="none" spellCheck="false" value={form.username} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, username: v })); }} required /></Field>
               <Field label="Password">
                 <div className="relative">

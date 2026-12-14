@@ -12,6 +12,9 @@ Each company runs its own staff list on the Admin page: an administrator (at fir
 with a temporary password that they must change at their first login, changes their role inside the same company, sets a new
 temporary password when one is forgotten, and switches off an account when someone leaves (the account stays, so the history keeps
 their name, but it can no longer log in). A company always keeps at least one active administrator.
+
+Besides the people, each company has one company login (buyer, seller): one username and password for the whole company, which
+works in any of its six roles and switches between them on the top bar. Two people testing on two devices need only these two.
 """
 import hashlib
 import hmac
@@ -58,6 +61,11 @@ FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs it
 USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,29}")
 COMMON_PASSWORDS = {"password", "password1", "12345678", "123456789", "1234567890", "qwerty123", "dealbridge", "welcome1", "admin123"}
 
+COMPANY_LOGINS = (  # one login per company that may switch between all of its roles; the role here is where it starts
+    ("buyer", "Buying team", "procurement_officer"),
+    ("seller", "Selling team", "salesperson"),
+)
+
 DEMO_USERS = (
     ("sales", "Asha Rao", "salesperson"),
     ("salesmgr", "Manoj Shetty", "sales_manager"),
@@ -91,6 +99,12 @@ class User:
     is_admin: bool = False
     active: bool = True
     must_change: bool = False
+    all_roles: bool = False  # a company login: may work in every role of its own company
+
+    @property
+    def roles(self) -> tuple:
+        """The roles this login may work in: all six of its company's for a company login, otherwise only its own."""
+        return (SELLER_STAFF if self.side == "seller" else BUYER_STAFF) if self.all_roles else (self.role,)
 
     @property
     def side(self) -> str:
@@ -163,11 +177,11 @@ def _user(row) -> User:
     keys = row.keys()
     return User(row["user_id"], row["username"], row["full_name"], row["role"],
                 bool(row["is_admin"]) if "is_admin" in keys else False, bool(row["active"]) if "active" in keys else True,
-                bool(row["must_change"]) if "must_change" in keys else False)
+                bool(row["must_change"]) if "must_change" in keys else False, bool(row["all_roles"]) if "all_roles" in keys else False)
 
 
 def create_user(con: sqlite3.Connection, username: str, full_name: str, role: str, password: str, is_admin: bool = False,
-                must_change: bool = False) -> int:
+                must_change: bool = False, all_roles: bool = False) -> int:
     if role not in ROLES:
         raise ValueError(f"role must be one of {ROLES}")
     username = username.strip()
@@ -175,8 +189,8 @@ def create_user(con: sqlite3.Connection, username: str, full_name: str, role: st
         raise ValueError("username cannot be empty")
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
-    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash, is_admin, must_change) VALUES (?, ?, ?, ?, ?, ?)",
-                      (username, full_name, role, hash_password(password), int(is_admin), int(must_change)))
+    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash, is_admin, must_change, all_roles) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (username, full_name, role, hash_password(password), int(is_admin), int(must_change), int(all_roles)))
     con.commit()
     return cur.lastrowid
 
@@ -243,6 +257,25 @@ def seed_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -
     return [u for u, _, _ in DEMO_USERS]
 
 
+def add_company_logins(con: sqlite3.Connection, out_path: str = "demo_users.txt") -> list[str]:
+    """Create the two company logins (buyer, seller) once, with random passwords appended to out_path. They are administrators too,
+    so one login can run its whole company. A username already taken by a person is left alone."""
+    have = {r[0].lower() for r in con.execute("SELECT username FROM users")}
+    lines, added = [], []
+    for username, full_name, role in COMPANY_LOGINS:
+        if username not in have:
+            password = secrets.token_urlsafe(9)
+            create_user(con, username, full_name, role, password, is_admin=True, all_roles=True)
+            lines.append(f"{username:10} {password:14} Company login ({'every ' + ROLE_SIDE[role]} role)")
+            added.append(username)
+    if lines:
+        if not os.path.exists(out_path):
+            lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""] + lines
+        with open(out_path, "a", encoding="utf8") as f:
+            f.write("\n".join(lines) + "\n")
+    return added
+
+
 # ------------------------------------------------------------------- a company's staff (the Admin page)
 
 def check_new_password(username: str, password: str) -> None:
@@ -259,7 +292,7 @@ def staff(con: sqlite3.Connection, side: str) -> list[dict]:
     """Everyone in one company, in the order of the company's roles."""
     order = {r: i for i, r in enumerate(ROLES)}
     out = [{"username": u.username, "name": u.full_name, "role": u.role, "label": ROLE_LABEL[u.role], "is_admin": u.is_admin,
-            "active": u.active, "must_change": u.must_change}
+            "active": u.active, "must_change": u.must_change, "all_roles": u.all_roles}
            for u in (_user(r) for r in con.execute("SELECT * FROM users"))
            if ROLE_SIDE[u.role] == side]
     return sorted(out, key=lambda x: (not x["active"], order[x["role"]], x["name"].lower()))

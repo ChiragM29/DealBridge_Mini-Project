@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import socket
+import threading
 import time
 from datetime import date, datetime
 from functools import lru_cache
@@ -94,17 +95,26 @@ def db_path() -> str:
     return os.getenv("DEALBRIDGE_DB", "dealbridge.db")
 
 
+# The first requests to a new database arrive together (the page and its API calls). Only one of them may
+# fill it: two at once both created the starting accounts, and one failed on a username the other had just made.
+_SETUP_LOCK = threading.Lock()
+
+
 @lru_cache(maxsize=4)
 def store(path: str) -> Store:
-    con = db.init_db(path)
-    if con.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 0:
-        db.load_seed(con, "data")
-    out = os.path.join(os.path.dirname(os.path.abspath(path)), "demo_users.txt")
-    auth.seed_demo_users(con, out)
-    auth.add_missing_demo_users(con, out)  # a database made before the eight new roles gets their people too
-    db.load_vendors(con, "data")  # the buying company's vendor list, filled once from data/vendors.csv
-    db.load_hsn(con, company.DEFAULT_HSN)  # the built-in products' HSN codes, written into the product list once
-    con.close()
+    with _SETUP_LOCK:  # every step below checks what is already there, so a request that waited does nothing twice
+        con = db.init_db(path)
+        try:
+            if con.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 0:
+                db.load_seed(con, "data")
+            out = os.path.join(os.path.dirname(os.path.abspath(path)), "demo_users.txt")
+            auth.seed_demo_users(con, out)
+            auth.add_missing_demo_users(con, out)  # a database made before the eight new roles gets their people too
+            auth.add_company_logins(con, out)  # and the two company logins (buyer, seller), after the people (seeding needs it empty)
+            db.load_vendors(con, "data")  # the buying company's vendor list, filled once from data/vendors.csv
+            db.load_hsn(con, company.DEFAULT_HSN)  # the built-in products' HSN codes, written into the product list once
+        finally:
+            con.close()
     return Store(path)
 
 
@@ -223,7 +233,8 @@ def need(user: dict, roles, what: str = "") -> None:
 
 def user_out(u) -> dict:
     return {"username": u.username, "name": u.full_name, "role": u.role, "label": auth.ROLE_LABEL[u.role], "side": auth.ROLE_SIDE[u.role],
-            "is_admin": u.is_admin, "must_change": u.must_change}
+            "is_admin": u.is_admin, "must_change": u.must_change, "all_roles": u.all_roles,
+            "roles": [{"role": r, "label": auth.ROLE_LABEL[r]} for r in u.roles]}
 
 
 def start_session(response: Response, u) -> dict:
@@ -309,6 +320,20 @@ def logout(response: Response, dealbridge_session: str | None = Cookie(default=N
 @app.get("/api/me")
 def me(user: dict = Depends(current_user)) -> dict:
     return user
+
+
+@app.post("/api/me/role")
+def switch_role(role: str = Body(..., embed=True), user: dict = Depends(current_user), dealbridge_session: str | None = Cookie(default=None)) -> dict:
+    """A company login (buyer, seller) starts working as another of its own company's roles: the menu on the top bar. Only this
+    login changes; a person's own login has one role and may not switch."""
+    if role not in {r["role"] for r in user.get("roles", [])}:
+        auditlog.record(db_path(), "permission_denied", user["role"], None, {"tried": f"work as {role}"[:80]})
+        raise HTTPException(403, "This login may not work in that role.")
+    s = SESSIONS[dealbridge_session or ""]
+    s["user"] = {**s["user"], "role": role, "label": auth.ROLE_LABEL[role]}
+    if role != user["role"]:
+        auditlog.record(db_path(), "role_switched", role, None, {"who": user["name"], "from": user["role"]})
+    return s["user"]
 
 
 @app.post("/api/me/password")

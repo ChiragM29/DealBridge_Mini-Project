@@ -88,7 +88,7 @@ export default function Home() {
       <motion.div variants={fadeUp} className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm text-ink-mute">{day || <span className="skeleton h-4 w-40" />}{d?.offset > 0 && <Badge tone="gold">test clock +{d.offset} days</Badge>}</div>
-          <h1 className="mt-1 text-4xl font-semibold">{greeting()}, {user.name.split(" ")[0]}.</h1>
+          <h1 className="mt-1 text-4xl font-semibold">{greeting()}, {user.all_roles ? user.label : user.name.split(" ")[0]}.</h1>
           <p className="mt-2 max-w-2xl text-ink-soft">{next.text}</p>
         </div>
         <div className="flex flex-wrap gap-2">

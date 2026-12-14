@@ -1,11 +1,11 @@
 // The frame around every page after login: the sidebar (only the pages this role may open, and the Admin page for the company's
 // administrators), the top bar, and page transitions.
 import { AnimatePresence, motion } from "framer-motion";
-import { ClipboardCheck, ClipboardList, Cpu, FileSearch, FileText, GraduationCap, Handshake, Languages, LineChart, LogOut, ScrollText, Settings2, ShieldCheck, Store, Sun, UserRound } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, ClipboardList, Cpu, FileSearch, FileText, GraduationCap, Handshake, Languages, LineChart, LogOut, ScrollText, Settings2, ShieldCheck, Store, Sun, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { companyName, useAuth } from "../auth";
-import { ROLE_NAV } from "../lib";
+import { api, ROLE_NAV } from "../lib";
 import { Avatar } from "./ui";
 
 // How the AIs are speaking, shown only when there is something to know: practice mode (python serve_web.py --demo, for rehearsing),
@@ -105,6 +105,30 @@ export function Logo({ light, compact }) {
   );
 }
 
+// A company login (buyer, seller) works in any role of its own company: this menu switches the role, and the page starts again on
+// Today for that role. A person's own login has one role and does not show it.
+function RoleSwitch() {
+  const { user, setUser } = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const change = async (role) => {
+    setBusy(true);
+    try { setUser(await api("/api/me/role", { method: "POST", body: { role } })); navigate("/app"); }
+    catch (e) { window.alert(e.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <label className="flex min-w-0 items-center gap-1.5 text-sm" title="Switch to another role of your company">
+      <ArrowLeftRight className="h-4 w-4 shrink-0 text-gold-600" />
+      <span className="whitespace-nowrap text-ink-mute">Working as</span>
+      <select value={user.role} disabled={busy} onChange={(e) => change(e.target.value)} aria-label="Working as"
+        className="min-w-0 rounded-lg border border-gold-300 bg-gold-50 px-2 py-1 text-sm font-semibold text-pine-800">
+        {user.roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export default function Shell() {
   const { user, logout, lang, setLang, health } = useAuth();
   const location = useLocation();
@@ -155,7 +179,9 @@ export default function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-paper-line bg-paper/85 px-3 py-3 backdrop-blur sm:gap-3 sm:px-5 md:px-8">
           <div className="flex items-center gap-3 md:hidden"><Logo compact /></div>
-          <div className="hidden text-sm text-ink-mute md:block">{companyName(health, user.side)} · {user.label}</div>
+          {user.all_roles && !user.must_change
+            ? <div className="hidden items-center gap-2 text-sm text-ink-mute md:flex"><span className="whitespace-nowrap">{companyName(health, user.side)} ·</span><RoleSwitch /></div>
+            : <div className="hidden text-sm text-ink-mute md:block">{companyName(health, user.side)} · {user.label}</div>}
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <ModelStatus />
             <Languages className="hidden h-4 w-4 shrink-0 text-ink-mute sm:block" />
@@ -166,6 +192,7 @@ export default function Shell() {
             <button onClick={out} className="rounded-lg p-1.5 text-ink-mute hover:bg-pine-50 md:hidden" title="Log out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
+        {user.all_roles && !user.must_change && <div className="flex border-b border-paper-line bg-paper px-3 py-2 md:hidden"><RoleSwitch /></div>}
         {groups.length > 0 && (
           <nav className="flex gap-1 overflow-x-auto border-b border-paper-line bg-white px-3 py-2 md:hidden">
             {groups.flatMap((g) => g.items).map(({ to, label, end }) => (
@@ -175,7 +202,7 @@ export default function Shell() {
         )}
         <main className="flex-1 overflow-x-hidden px-5 py-6 md:px-8 md:py-8">
           {/* each page slides in; no exit animation, so a new page never waits for the old one to leave */}
-          <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
+          <motion.div key={`${location.pathname}|${user.role}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
             <Outlet />
           </motion.div>
         </main>

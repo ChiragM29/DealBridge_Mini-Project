@@ -107,6 +107,7 @@ function Staff() {
                 <td className={`py-3 pr-3 ${p.active ? "" : "opacity-60"}`}>
                   <div className="flex flex-wrap gap-1.5">
                     {p.active ? <Badge tone="go">Can log in</Badge> : <Badge tone="mute">Switched off</Badge>}
+                    {p.all_roles && <Badge tone="pine">Company login: every role</Badge>}
                     {p.is_admin && <Badge tone="gold"><ShieldCheck className="h-3 w-3" /> Administrator</Badge>}
                     {p.must_change && p.active && <Badge tone="warn">Temporary password</Badge>}
                     {p.telegram && <Badge tone="pine"><Send className="h-3 w-3" /> Telegram</Badge>}

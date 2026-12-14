@@ -17,7 +17,8 @@ import db
 
 EVENTS = ("blocked_ai_move", "fallback_used", "blocked_human_move", "permission_denied", "manager_decision", "login_failed",
           "signoff_decision", "fulfilment_step", "requisition",  # the companies' paperwork (authority.py)
-          "admin_change", "password_changed")  # the Admin page and the people's own passwords
+          "admin_change", "password_changed",  # the Admin page and the people's own passwords
+          "role_switched")  # a company login starts working in another of its roles
 
 
 def record(db_path: str, event: str, actor: str = "", deal_id: int | None = None, detail=None) -> None:

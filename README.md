@@ -1,7 +1,25 @@
 ﻿# DealBridge
 
 Agentic AI + ML system that checks profit and risk before a B2B deal is signed.
-VII Sem Major Project, CSE (AI and ML).
+Mini Project, V semester, CSE (AI and ML), Vidyavardhaka College of Engineering, Mysuru.
+
+## Start here (the final product, December 2026)
+
+Two AI negotiators, Meera for a seller (Sahyadri Systems, Bengaluru) and Rohan for a buyer (Deccan Tech, Mysuru), bargain over a deal while a rule checker in plain Python decides what may be offered. Twelve people, six in each company, carry the deal from a purchase requisition through sign-offs, orders, the GST tax invoice and goods receipt to payment. The companies, people and deals are fictional.
+
+```powershell
+python serve_web.py          # the real system: password login, every AI reply written fresh; open http://localhost:8000
+python serve_web.py --demo   # practice mode for rehearsing: one-click logins, AI replies already written are reused at no cost
+```
+
+- **Logins:** the twelve starting accounts use their role names: `sales`, `salesmgr`, `credit`, `legal`, `director`, `receivables` (seller) and `requester`, `procure`, `purchasemgr`, `finance`, `stores`, `payables` (buyer). Their passwords are in `demo_users.txt` (git-ignored; never show it on screen). `python reset_demo_passwords.py` sets them again.
+- **Admin page:** the Director (seller) and the Finance Head (buyer) manage their company's people, details, rules, sign-off amounts and lists, with Excel import and export.
+- **A phone on the same Wi-Fi:** `$env:HOST = "0.0.0.0"; python serve_web.py`, then open `http://<laptop IP>:8000` on the phone.
+- **Before a review:** `python clear_test_deals.py` empties the Deals board (the 500 past deals, people and passwords stay).
+- **Checks:** `pytest -q` (1,132 tests on 14 December 2026); the browser checks are in `runs/` (see the last section).
+- **Documents:** the final report, slides and viva guide are in `DealBridge FINAL DOCUMENTS`, beside this folder; `FEATURES.md` is the list every number in them is checked against.
+
+The sections below follow the project step by step, as it was built.
 
 ## Setup (Windows, PowerShell)
 
@@ -110,8 +128,8 @@ Or set `LLM_PROVIDER=ollama` in `.env`. A 7B local model is weaker than the clou
 
 | File | What it does |
 |---|---|
-| `app.py` | The Streamlit app: login, My purchases, Seller desk (what-if calculator), Negotiation room, Approvals |
-| `auth.py` | Role-based login (A7): four roles, salted password hashes, lock-out after repeated wrong passwords |
+| `app.py` | The first web app (Streamlit), kept as a backup: login, My purchases, Seller desk (what-if calculator), Negotiation room, Approvals |
+| `auth.py` | Role-based login (A7): four roles at first (twelve since December), salted password hashes, lock-out after repeated wrong passwords |
 | `session.py` | Negotiations kept in the database, one move at a time: AI turns, human moves, Take over, manager decisions, privacy filter |
 | `whatif.py` | The what-if calculators (C8) for the seller (margin, health, closest allowed offer) and the buyer (total against budget) |
 
@@ -135,7 +153,7 @@ with a different role. Anyone on the network can reach the login page, so stop t
 
 Both devices must be on the same network: a phone on mobile data or on another Wi-Fi cannot reach the laptop. Where that is a
 problem, turn on the phone's hotspot and connect the laptop to it; the laptop's address then changes, so read it again.
-For logging in from a phone, `python reset_demo_passwords.py` gives the demo users three-word passwords (written to `demo_users.txt`).
+For logging in from a phone, `python reset_demo_passwords.py` gives the starting accounts passwords that are easy to type (written only to `demo_users.txt`).
 
 ### Settings (in `.env`)
 `DEALBRIDGE_DB` database file (default `dealbridge.db`) | `RAG_EMBEDDINGS` hashing, neural, hybrid or auto |
@@ -371,7 +389,7 @@ The step-by-step build is finished. For the demonstration and the viva, see `DEM
 | File | What it does |
 |---|---|
 | `fullspeed.py` | Asks Windows to run the app, the bot and the OCR reader at full speed: with Windows 11 power throttling one scanned quotation took 15 to 25 seconds instead of about 2 |
-| `reset_demo_passwords.py` | Gives the four demo users three-word passwords that are easy to type on a phone, written only to `demo_users.txt` |
+| `reset_demo_passwords.py` | Gives the starting accounts (four then, twelve now) passwords that are easy to type on a phone, written only to `demo_users.txt`; people added on the Admin page keep theirs |
 | `phone.py` | Now also reads a customer name written without spaces or with a small typo |
 | `auth.py` | The login ignores a space a phone keyboard adds before or after the password |
 | `agents.py`, `security_tests.py` | The gate and the leak judge read a normalised copy of each message (models write non-breaking hyphens and narrow spaces); the Seller AI may not give a customer the wrong risk level as a reason |
@@ -400,7 +418,7 @@ python serve_web.py
 
 For a phone on the same Wi-Fi, start it with `$env:HOST = "0.0.0.0"; python serve_web.py` and open `http://<laptop IP>:8000` on the phone.
 
-`serve_web.py` starts in **demo mode**, so the live demonstration does not depend on Groq's free daily limit or the internet; the top bar of the website says so and shows the Groq tokens used today. `python serve_web.py --live` turns it off.
+Until 9 December `serve_web.py` started in **demo mode**; since then `python serve_web.py` starts the real system and the same mode is called **practice mode**: `python serve_web.py --demo`. It keeps a demonstration independent of Groq's free daily limit and the internet; the top bar of the website says so and shows the Groq tokens used today.
 
 - A situation the AIs have negotiated before gets the words they wrote then (`LLM_REUSE`, saved in `runs/demo_replies.jsonl`; delete the file to start fresh). Rehearse the demo deal once and it plays again at no cost.
 - A refused message is rewritten once at most, not twice, before the safe fallback is sent.
@@ -478,3 +496,29 @@ python eval_quotes.py design --seeds=600-614 --layouts=table,letter,proforma,pla
 ```
 
 On 15 quotations never used before (seeds 600 to 614), the scans and the phone photos read to an exact total cost went from 14 to 15 of 15 each (the poor pictures from 7 to 8), at about a tenth of a second more a quotation. A phone photo stored on its side and a PNG with a see-through background, which used to give nothing, are now read exactly. The full before-and-after numbers, the browser check and what is still weak are in `FEATURES.md` under "The Quotations page reads exactly the quotations chosen"; the evidence is in `runs/recheck_20261205/`.
+
+## The real product and the final checks (9 to 14 December 2026)
+
+| File | What it does |
+|---|---|
+| `company_settings.py` | Each company's own set-up, saved in the database: its details for documents, its rules and its sign-off amounts. Checked before saving; put in force at once by the website (`api.py`) and the Streamlit backup (`app.py`) |
+| `catalog.py`, `sheets.py` | The product, customer and vendor lists: add, edit, remove, and Excel or CSV import (checked first, then all or nothing) and export, with the Python standard library only |
+| `web/src/pages/Admin.jsx`, `Account.jsx` | The Admin page (People, Company, Rules and the lists) and each person's own account page (change password) |
+| `serve_web.py` | The real system by default; `--demo` for practice mode |
+| `web/src/auth.jsx`, `lib.js`, `App.jsx` | Open tabs follow a login, logout or account switch made in another tab |
+| `web/src/components/chat.jsx` | After agreement the chat records each sign-off and order step as a sentence |
+
+On the real database (14 December): the test deals and requisitions are removed and Deccan Tech is chosen as the buying company. The copy from just before is `runs/backup_20261214/dealbridge_before_cleanup.db`.
+
+Browser checks (they copy the database and use their own ports, never the live site or `dealbridge.db` itself; Playwright with Microsoft Edge, in `C:\dbtools\venv`):
+
+| Check | Script | Result on 14 December |
+|---|---|---|
+| Administration | `runs/realcheck_20261209/admin_check.py` | 55 of 55 |
+| Login | `runs/realcheck_20261209/login_check.py` | 9 of 9 |
+| Open tabs follow the login | `runs/realcheck_20261211/tabs_check.py` (needs a finished deal: use the backup copy) | 15 of 15 |
+| Quotations page | `runs/realcheck_20261209/quotes_check.py` | 31 of 31 |
+| Phone layout, every page of every role at 390 and 360 pixels | `runs/phone_check_20261209/phone_check.py` | 200 page views, no problem |
+| End-to-end, twelve roles with the live model (13 December) | `runs/realcheck_20261213/flow_check.py` | 18 of 18 |
+
+`runs/recheck_20261213/run_all.py` runs the first five in a row. To rebuild the website after a change in `web/src`, run `python build_web.py` (it calls Vite directly, because `npm run build` fails on the `&` in this folder's path).

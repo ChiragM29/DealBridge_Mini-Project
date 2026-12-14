@@ -23,12 +23,13 @@ def reset(con, out_path: str = "demo_users.txt") -> list[str]:
     """Set the simple password on each starting account that exists, and write the file. Returns the usernames changed."""
     lines = ["DealBridge starting accounts (this file is git-ignored; delete it when you no longer need it)", ""]
     changed = []
-    for username, _, role in auth.DEMO_USERS:
+    for username, _, role in auth.DEMO_USERS + auth.COMPANY_LOGINS:
         if auth.get_user(con, username) is None:
             continue
         password = simple_password(username)
         con.execute("UPDATE users SET password_hash = ?, must_change = 0 WHERE lower(username) = lower(?)", (auth.hash_password(password), username))
-        lines.append(f"{username:12} {password:16} {auth.ROLE_LABEL[role]}")
+        kind = f"Company login (every {auth.ROLE_SIDE[role]} role)" if username in {u for u, _, _ in auth.COMPANY_LOGINS} else auth.ROLE_LABEL[role]
+        lines.append(f"{username:12} {password:16} {kind}")
         changed.append(username)
     con.commit()
     with open(out_path, "w", encoding="utf8") as f:
