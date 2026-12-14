@@ -90,7 +90,8 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin      INTEGER NOT NULL DEFAULT 0,  -- runs the company's set-up on the Admin page
     active        INTEGER NOT NULL DEFAULT 1,  -- 0: switched off by an administrator, cannot log in
     must_change   INTEGER NOT NULL DEFAULT 0,  -- 1: a temporary password, to be changed at the next login
-    all_roles     INTEGER NOT NULL DEFAULT 0   -- 1: a company login, which may work in every role of its own company
+    all_roles     INTEGER NOT NULL DEFAULT 0,  -- 1: a company login, which may work in every role of its own company
+    company_id    INTEGER                      -- buying side: the customer record that is this person's company (NULL: the main one)
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (
@@ -132,7 +133,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     event   TEXT NOT NULL,
     actor   TEXT NOT NULL DEFAULT '',
     deal_id INTEGER,
-    detail  TEXT
+    detail  TEXT,
+    company_id INTEGER  -- a buying company's own event (its people's steps), shown only to that company's buying staff
 );
 
 -- the classmate survey (survey.py): answers only, no names or contact details
@@ -204,6 +206,8 @@ NEW_COLUMNS = (  # added to a database made before the Admin page (ALTER TABLE k
     ("users", "active", "INTEGER NOT NULL DEFAULT 1"),
     ("users", "must_change", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "all_roles", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "company_id", "INTEGER"),
+    ("audit_log", "company_id", "INTEGER"),
     ("products", "hsn", "TEXT NOT NULL DEFAULT ''"),
 )
 FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs its set-up until they name others

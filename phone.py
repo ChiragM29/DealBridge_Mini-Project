@@ -305,7 +305,7 @@ def handle(db_path: str, chat_id: int, text: str, insights=None, now: float | No
             return "Unlinked. This chat will get nothing more until it is linked again."
         if cmd == "/digest":
             reminders.sync(con)
-            return digest.to_text(digest.build(db_path, user.role), user.full_name)
+            return digest.to_text(digest.build(db_path, user.role, company_id=auth.company_of(con, user)), user.full_name)
         if cmd == "/reminders":
             return reminders_text(con, user)
         if cmd in ("", "/check"):

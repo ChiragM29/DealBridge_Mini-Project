@@ -19,7 +19,8 @@ from session import NEGOTIATING_ROLE, Store, waiting_for
 SOON_DAYS = 7
 
 
-def build(db_path: str, role: str, as_of: date | None = None) -> dict:
+def build(db_path: str, role: str, as_of: date | None = None, company_id: int | None = None) -> dict:
+    """What this role has to do today. company_id: a buying company sees only its own deals."""
     if role not in auth.ROLES:
         raise ValueError(f"unknown role {role!r}")
     side = auth.ROLE_SIDE[role]
@@ -27,7 +28,10 @@ def build(db_path: str, role: str, as_of: date | None = None) -> dict:
     try:
         as_of = as_of or reminders.today(con)
         actions, approvals = [], []
+        owners = dict(con.execute("SELECT deal_id, customer_id FROM deals")) if company_id is not None else {}
         for deal_id in store.list_ids():
+            if company_id is not None and owners.get(deal_id) != company_id:
+                continue
             s = store.load(deal_id)
             who = waiting_for(s)
             if not who:

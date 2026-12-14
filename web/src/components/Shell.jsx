@@ -180,8 +180,8 @@ export default function Shell() {
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-paper-line bg-paper/85 px-3 py-3 backdrop-blur sm:gap-3 sm:px-5 md:px-8">
           <div className="flex items-center gap-3 md:hidden"><Logo compact /></div>
           {user.all_roles && !user.must_change
-            ? <div className="hidden items-center gap-2 text-sm text-ink-mute md:flex"><span className="whitespace-nowrap">{companyName(health, user.side)} ·</span><RoleSwitch /></div>
-            : <div className="hidden text-sm text-ink-mute md:block">{companyName(health, user.side)} · {user.label}</div>}
+            ? <div className="hidden items-center gap-2 text-sm text-ink-mute md:flex"><span className="whitespace-nowrap">{user.company || companyName(health, user.side)} ·</span><RoleSwitch /></div>
+            : <div className="hidden text-sm text-ink-mute md:block">{user.company || companyName(health, user.side)} · {user.label}</div>}
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <ModelStatus />
             <Languages className="hidden h-4 w-4 shrink-0 text-ink-mute sm:block" />

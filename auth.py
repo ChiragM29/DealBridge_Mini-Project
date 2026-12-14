@@ -13,11 +13,15 @@ with a temporary password that they must change at their first login, changes th
 temporary password when one is forgotten, and switches off an account when someone leaves (the account stays, so the history keeps
 their name, but it can no longer log in). A company always keeps at least one active administrator.
 
-Besides the people, each company has one company login (buyer, seller): one username and password for the whole company, which
-works in any of its six roles and switches between them on the top bar. Two people testing on two devices need only these two.
+Besides the people, each company has one company login: one username and password for the whole company, which works in any of
+its six roles and switches between them on the top bar. There is one selling company (seller) and five buying companies, each a
+customer of the seller (buyer is Deccan Tech, the main one; bharat, ganga, mysore, vijaya). A buying company sees only its own
+requisitions, deals, tasks and people; the five share one set of buying rules, sign-off amounts and vendors, which the main one's
+administrator keeps.
 """
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -62,9 +66,16 @@ USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,29}")
 COMMON_PASSWORDS = {"password", "password1", "12345678", "123456789", "1234567890", "qwerty123", "dealbridge", "welcome1", "admin123"}
 
 COMPANY_LOGINS = (  # one login per company that may switch between all of its roles; the role here is where it starts
-    ("buyer", "Buying team", "procurement_officer"),
+    ("buyer", "Deccan Tech team", "procurement_officer"),
+    ("bharat", "Bharat Systems team", "procurement_officer"),
+    ("ganga", "Ganga Tech team", "procurement_officer"),
+    ("mysore", "Mysore Distributors team", "procurement_officer"),
+    ("vijaya", "Vijaya Infotech team", "procurement_officer"),
     ("seller", "Selling team", "salesperson"),
 )
+BUYER_COMPANIES = {  # each buying company login and the customer record (by name) that is its company
+    "buyer": "Deccan Tech", "bharat": "Bharat Systems", "ganga": "Ganga Tech", "mysore": "Mysore Distributors", "vijaya": "Vijaya Infotech",
+}
 
 DEMO_USERS = (
     ("sales", "Asha Rao", "salesperson"),
@@ -100,6 +111,7 @@ class User:
     active: bool = True
     must_change: bool = False
     all_roles: bool = False  # a company login: may work in every role of its own company
+    company_id: int | None = None  # buying side: its company's customer record (None: the main buying company)
 
     @property
     def roles(self) -> tuple:
@@ -177,11 +189,28 @@ def _user(row) -> User:
     keys = row.keys()
     return User(row["user_id"], row["username"], row["full_name"], row["role"],
                 bool(row["is_admin"]) if "is_admin" in keys else False, bool(row["active"]) if "active" in keys else True,
-                bool(row["must_change"]) if "must_change" in keys else False, bool(row["all_roles"]) if "all_roles" in keys else False)
+                bool(row["must_change"]) if "must_change" in keys else False, bool(row["all_roles"]) if "all_roles" in keys else False,
+                row["company_id"] if "company_id" in keys else None)
+
+
+def main_buyer(con: sqlite3.Connection) -> int | None:
+    """The main buying company (the customer record its administrator chose on the Admin page), or None when none was chosen."""
+    try:
+        row = con.execute("SELECT value FROM settings WHERE key = 'buyer_company'").fetchone()
+    except sqlite3.OperationalError:
+        return None
+    return int(json.loads(row[0])["customer_id"]) if row else None
+
+
+def company_of(con: sqlite3.Connection, u: "User") -> int | None:
+    """The buying company a person works for (None for the seller's people, and while no buying company is set up at all)."""
+    if u.side != "buyer":
+        return None
+    return u.company_id if u.company_id is not None else main_buyer(con)
 
 
 def create_user(con: sqlite3.Connection, username: str, full_name: str, role: str, password: str, is_admin: bool = False,
-                must_change: bool = False, all_roles: bool = False) -> int:
+                must_change: bool = False, all_roles: bool = False, company_id: int | None = None) -> int:
     if role not in ROLES:
         raise ValueError(f"role must be one of {ROLES}")
     username = username.strip()
@@ -189,8 +218,9 @@ def create_user(con: sqlite3.Connection, username: str, full_name: str, role: st
         raise ValueError("username cannot be empty")
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
-    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash, is_admin, must_change, all_roles) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                      (username, full_name, role, hash_password(password), int(is_admin), int(must_change), int(all_roles)))
+    cur = con.execute("INSERT INTO users (username, full_name, role, password_hash, is_admin, must_change, all_roles, company_id) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (username, full_name, role, hash_password(password), int(is_admin), int(must_change), int(all_roles), company_id))
     con.commit()
     return cur.lastrowid
 
@@ -258,16 +288,29 @@ def seed_demo_users(con: sqlite3.Connection, out_path: str = "demo_users.txt") -
 
 
 def add_company_logins(con: sqlite3.Connection, out_path: str = "demo_users.txt") -> list[str]:
-    """Create the two company logins (buyer, seller) once, with random passwords appended to out_path. They are administrators too,
-    so one login can run its whole company. A username already taken by a person is left alone."""
+    """Create the company logins (five buying companies, one selling) once, with random passwords appended to out_path. They are
+    administrators too, so one login can run its whole company. A buying company whose customer record is not in the list is left out,
+    and so is a username already taken by a person. A buying company login made before it had a company is given its own."""
     have = {r[0].lower() for r in con.execute("SELECT username FROM users")}
     lines, added = [], []
     for username, full_name, role in COMPANY_LOGINS:
-        if username not in have:
-            password = secrets.token_urlsafe(9)
-            create_user(con, username, full_name, role, password, is_admin=True, all_roles=True)
-            lines.append(f"{username:10} {password:14} Company login ({'every ' + ROLE_SIDE[role]} role)")
-            added.append(username)
+        company_id = None
+        if username in BUYER_COMPANIES:
+            row = con.execute("SELECT customer_id FROM customers WHERE name = ?", (BUYER_COMPANIES[username],)).fetchone()
+            if row is None:
+                continue
+            company_id = row[0]
+        if username in have:
+            if company_id is not None:
+                con.execute("UPDATE users SET company_id = ?, full_name = ? WHERE username = ? AND all_roles = 1 AND company_id IS NULL",
+                            (company_id, full_name, username))
+                con.commit()
+            continue
+        password = secrets.token_urlsafe(9)
+        create_user(con, username, full_name, role, password, is_admin=True, all_roles=True, company_id=company_id)
+        what = f"Company login, {BUYER_COMPANIES[username]} (every buyer role)" if company_id is not None else "Company login (every seller role)"
+        lines.append(f"{username:10} {password:14} {what}")
+        added.append(username)
     if lines:
         if not os.path.exists(out_path):
             lines = ["DealBridge demo logins (this file is git-ignored; delete it when you no longer need it)", ""] + lines
@@ -288,26 +331,31 @@ def check_new_password(username: str, password: str) -> None:
         raise ValueError("That password is too easy to guess. Choose another one.")
 
 
-def staff(con: sqlite3.Connection, side: str) -> list[dict]:
-    """Everyone in one company, in the order of the company's roles."""
+def _people(con: sqlite3.Connection, side: str, company_id: int | None = None) -> list["User"]:
+    """Everyone on one side; on the buying side only the people of the given buying company."""
+    main = main_buyer(con)
+    return [u for u in (_user(r) for r in con.execute("SELECT * FROM users"))
+            if ROLE_SIDE[u.role] == side and (side != "buyer" or (u.company_id if u.company_id is not None else main) == company_id)]
+
+
+def staff(con: sqlite3.Connection, side: str, company_id: int | None = None) -> list[dict]:
+    """Everyone in one company (on the buying side: the given buying company), in the order of the company's roles."""
     order = {r: i for i, r in enumerate(ROLES)}
     out = [{"username": u.username, "name": u.full_name, "role": u.role, "label": ROLE_LABEL[u.role], "is_admin": u.is_admin,
             "active": u.active, "must_change": u.must_change, "all_roles": u.all_roles}
-           for u in (_user(r) for r in con.execute("SELECT * FROM users"))
-           if ROLE_SIDE[u.role] == side]
+           for u in _people(con, side, company_id)]
     return sorted(out, key=lambda x: (not x["active"], order[x["role"]], x["name"].lower()))
 
 
 def _same_company(con, by: User, username: str) -> User:
     target = get_user(con, username)
-    if target is None or ROLE_SIDE[target.role] != by.side:
+    if target is None or ROLE_SIDE[target.role] != by.side or company_of(con, target) != company_of(con, by):
         raise KeyError(f"There is no {username} in your company.")
     return target
 
 
-def _admins_left(con, side: str, without: str) -> int:
-    return sum(1 for r in con.execute("SELECT * FROM users WHERE is_admin = 1 AND active = 1")
-               if ROLE_SIDE[r["role"]] == side and r["username"].lower() != without.lower())
+def _admins_left(con, by: User, without: str) -> int:
+    return sum(1 for u in _people(con, by.side, company_of(con, by)) if u.is_admin and u.active and u.username.lower() != without.lower())
 
 
 def add_staff(con: sqlite3.Connection, by: User, username: str, full_name: str, role: str, password: str, is_admin: bool = False) -> User:
@@ -322,7 +370,7 @@ def add_staff(con: sqlite3.Connection, by: User, username: str, full_name: str, 
     if get_user(con, username) is not None:
         raise ValueError(f"The username {username} is taken. Choose another one.")
     check_new_password(username, password)
-    create_user(con, username, full_name, role, password, is_admin=is_admin, must_change=True)
+    create_user(con, username, full_name, role, password, is_admin=is_admin, must_change=True, company_id=company_of(con, by))
     return get_user(con, username)
 
 
@@ -346,13 +394,13 @@ def update_staff(con: sqlite3.Connection, by: User, username: str, full_name: st
     if is_admin is not None and bool(is_admin) != target.is_admin:
         if me:
             raise ValueError("You cannot change your own administrator right. Ask another administrator.")
-        if not is_admin and _admins_left(con, by.side, target.username) == 0:
+        if not is_admin and _admins_left(con, by, target.username) == 0:
             raise ValueError("Your company must keep at least one active administrator.")
         changes["is_admin"] = int(bool(is_admin))
     if active is not None and bool(active) != target.active:
         if me:
             raise ValueError("You cannot switch off your own account.")
-        if not active and target.is_admin and _admins_left(con, by.side, target.username) == 0:
+        if not active and target.is_admin and _admins_left(con, by, target.username) == 0:
             raise ValueError("Your company must keep at least one active administrator.")
         changes["active"] = int(bool(active))
     if changes:

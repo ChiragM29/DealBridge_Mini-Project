@@ -49,7 +49,7 @@ export default function Account() {
           </div>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-ink-mute">Username</dt><dd className="font-medium">{user.username}</dd>
-            <dt className="text-ink-mute">Company</dt><dd className="font-medium">{companyName(health, user.side)}</dd>
+            <dt className="text-ink-mute">Company</dt><dd className="font-medium">{user.company || companyName(health, user.side)}</dd>
             <dt className="text-ink-mute">In a deal</dt><dd>{user.side === "seller" ? "The selling side" : "The buying side"}</dd>
           </dl>
           {user.is_admin && <Badge tone="gold" className="mt-4"><ShieldCheck className="h-3.5 w-3.5" /> Administrator of your company</Badge>}

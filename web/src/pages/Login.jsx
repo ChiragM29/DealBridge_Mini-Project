@@ -1,5 +1,5 @@
-// Log in with your company's login (Buyer or Seller: one username for the whole company, which then switches between its roles on
-// the top bar), or with the username and password the company's administrator gave you. In practice mode only (python serve_web.py --demo,
+// Log in with your company's login (the seller, or one of the five buying companies: one username for the whole company, which then
+// switches between its roles on the top bar), or with the username and password the company's administrator gave you. In practice mode only (python serve_web.py --demo,
 // for rehearsing a presentation) the twelve starting accounts can also log in with one click.
 import { motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, GraduationCap, KeyRound } from "lucide-react";
@@ -27,7 +27,7 @@ const ROLES = {
 };
 const SELLER_ROLES = ["salesperson", "sales_manager", "credit_controller", "legal_manager", "director", "accounts_receivable"];
 const roleLabel = (role) => role.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "); // as auth.ROLE_LABEL: Sales Manager
-const COMPANY_LOGINS = [{ side: "buyer", username: "buyer", word: "Buyer" }, { side: "seller", username: "seller", word: "Seller" }];
+const SIDE_WORD = { buyer: "Buyer", seller: "Seller" };
 const SIDES = [
   { side: "buyer", what: "the buying company", sub: "The need, the purchase and the payment." },
   { side: "seller", what: "the selling company", sub: "The sale, the sign-offs and the invoice." },
@@ -44,7 +44,12 @@ export default function Login() {
   const [retry, setRetry] = useState(false); // the last try had a wrong password
   const [caps, setCaps] = useState(false);
   const [numOff, setNumOff] = useState(false);
+  const [side, setSide] = useState(null); // which side's company login was picked: "buyer" shows the five buying companies
   const passwordBox = useRef(null);
+  const buyers = health?.companies?.buyers?.length ? health.companies.buyers : [{ username: "buyer", name: companyName(health, "buyer") }];
+  const pick = (username) => { setForm((f) => ({ ...f, username })); setError(""); passwordBox.current?.focus(); };
+  const typed = form.username.trim().toLowerCase();
+  const shownSide = side || (typed === "seller" ? "seller" : buyers.some((b) => b.username === typed) ? "buyer" : null);
 
   useEffect(() => { api("/api/demo-users").then(setPeople).catch(() => setPeople([])); }, []);
   const enter = (u) => { setUser(u); navigate(u.must_change ? "/app/account" : "/app"); };
@@ -94,22 +99,36 @@ export default function Login() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
             <h1 className="text-4xl font-semibold">Log in to DealBridge</h1>
-            <p className="mt-2 text-ink-soft">For the staff of {companyName(health, "seller")} and {companyName(health, "buyer").replace(/^The b/, "the b")}. Use the username and password your company's administrator gave you.</p>
+            <p className="mt-2 text-ink-soft">For {companyName(health, "seller")} and {buyers.length > 1 ? `its ${buyers.length} buying companies` : companyName(health, "buyer").replace(/^The b/, "the b")}. Pick your company, or use the username and password your company's administrator gave you.</p>
             <form onSubmit={submit} className="card mt-6 grid gap-4 p-6">
               <div>
                 <div className="label">Log in for</div>
                 <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-pine-50 p-1" role="group" aria-label="Log in for">
-                  {COMPANY_LOGINS.map((c) => {
-                    const on = form.username.trim().toLowerCase() === c.username;
+                  {["buyer", "seller"].map((s) => {
+                    const on = shownSide === s;
                     return (
-                      <button type="button" key={c.side} aria-pressed={on} onClick={() => { setForm((f) => ({ ...f, username: c.username })); setError(""); passwordBox.current?.focus(); }}
+                      <button type="button" key={s} aria-pressed={on}
+                        onClick={() => { setSide(s); if (s === "seller") pick("seller"); else if (buyers.length === 1) pick(buyers[0].username); else if (!buyers.some((b) => b.username === typed)) { setForm((f) => ({ ...f, username: "" })); setError(""); } }}
                         className={`rounded-lg px-3 py-2 text-left transition ${on ? "bg-white shadow-sm ring-1 ring-pine-200" : "hover:bg-white/60"}`}>
-                        <div className={`text-sm font-semibold ${on ? "text-pine-800" : "text-ink-soft"}`}>{c.word}</div>
-                        <div className="truncate text-xs text-ink-mute">{companyName(health, c.side)}</div>
+                        <div className={`text-sm font-semibold ${on ? "text-pine-800" : "text-ink-soft"}`}>{SIDE_WORD[s]}</div>
+                        <div className="truncate text-xs text-ink-mute">{s === "seller" ? companyName(health, "seller") : buyers.length > 1 ? `${buyers.length} buying companies` : buyers[0].name}</div>
                       </button>
                     );
                   })}
                 </div>
+                {shownSide === "buyer" && buyers.length > 1 && (
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2" role="group" aria-label="Your buying company">
+                    {buyers.map((b) => {
+                      const on = typed === b.username;
+                      return (
+                        <button type="button" key={b.username} aria-pressed={on} onClick={() => pick(b.username)}
+                          className={`rounded-lg border px-3 py-1.5 text-left text-sm transition ${on ? "border-pine-400 bg-pine-50 font-semibold text-pine-800" : "border-paper-line text-ink-soft hover:border-pine-200"}`}>
+                          {b.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-mute">Pick your company and type its password. Inside, switch between your company's roles from the top bar. Staff with their own account type their own username.</p>
               </div>
               <Field label="Username"><input className="input" autoComplete="username" autoCapitalize="none" spellCheck="false" value={form.username} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, username: v })); }} required /></Field>
@@ -141,7 +160,8 @@ export default function Login() {
             {SIDES.map((c) => (
               <div key={c.side} className="card p-5">
                 <div className="label">{c.side === "seller" ? "Sells" : "Buys"}</div>
-                <h2 className="mt-1 text-xl font-semibold">{companyName(health, c.side)}</h2>
+                <h2 className="mt-1 text-xl font-semibold">{c.side === "buyer" && buyers.length > 1 ? `${buyers.length} buying companies` : companyName(health, c.side)}</h2>
+                {c.side === "buyer" && buyers.length > 1 && <p className="text-sm text-ink-soft">{buyers.map((b) => b.name).join(", ")}. Each sees only its own purchases.</p>}
                 <p className="text-sm text-ink-mute">{c.sub}</p>
                 <ol className="mt-3 grid gap-1.5 text-sm">
                   {roleList(c.side).map(([role, r]) => (

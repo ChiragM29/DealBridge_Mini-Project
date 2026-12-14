@@ -22,6 +22,7 @@ from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
+import auth
 import db
 import digest
 import fullspeed
@@ -82,10 +83,12 @@ async def send_digests(context: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         reminders.sync(con)
         chats = phone.linked_chats(con)
+        company = {user.user_id: auth.company_of(con, user) for _, user in chats}  # a buying company's digest has only its own deals
     finally:
         con.close()
     for chat_id, user in chats:
-        await context.bot.send_message(chat_id=chat_id, text=digest.to_text(digest.build(db_path, user.role), user.full_name))
+        await context.bot.send_message(chat_id=chat_id, text=digest.to_text(digest.build(db_path, user.role, company_id=company[user.user_id]),
+                                                                             user.full_name))
     return len(chats)
 
 

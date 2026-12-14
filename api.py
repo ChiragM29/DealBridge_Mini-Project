@@ -212,10 +212,41 @@ def current_user(request: Request, dealbridge_session: str | None = Cookie(defau
     return s["user"]
 
 
+def my_company(user: dict) -> int | None:
+    """The buying company this person works for; None for the seller's people (they deal with every buyer)."""
+    return user.get("company_id") if user["side"] == "buyer" else None
+
+
+def deal_owners() -> dict:
+    con = db.connect(db_path())
+    try:
+        return dict(con.execute("SELECT deal_id, customer_id FROM deals"))
+    finally:
+        con.close()
+
+
+def mine(user: dict, deal_id: int, owners: dict | None = None) -> bool:
+    """A buying company sees only its own deals; the seller sees them all."""
+    cid = my_company(user)
+    return cid is None or (owners if owners is not None else deal_owners()).get(deal_id) == cid
+
+
+def deal_user(deal_id: int, user: dict = Depends(current_user)) -> dict:
+    """The logged-in person, for a page about one deal: another buying company's deal does not exist for them."""
+    if not mine(user, deal_id):
+        raise HTTPException(404, f"There is no deal {deal_id}.")
+    return user
+
+
+def log(user: dict, event: str, deal_id: int | None = None, detail=None, actor: str | None = None) -> None:
+    """An audit line from this person's step, marked with their buying company so only it (and the seller) reads it."""
+    auditlog.record(db_path(), event, actor or user["role"], deal_id, detail, company_id=my_company(user))
+
+
 def need_admin(user: dict, what: str) -> None:
     """Only a company's administrator may change its set-up, and only its own company's."""
     if not user.get("is_admin"):
-        auditlog.record(db_path(), "permission_denied", user["role"], None, {"tried": what})
+        log(user, "permission_denied", None, {"tried": what})
         raise HTTPException(403, "Only your company's administrator may do this.")
 
 
@@ -227,12 +258,18 @@ def end_sessions(username: str) -> None:
 
 def need(user: dict, roles, what: str = "") -> None:
     if user["role"] not in roles:
-        auditlog.record(db_path(), "permission_denied", user["role"], None, {"tried": what})
+        log(user, "permission_denied", None, {"tried": what})
         raise HTTPException(403, f"A {auth.ROLE_LABEL[user['role']]} may not {what or 'do this'}.")
 
 
 def user_out(u) -> dict:
-    return {"username": u.username, "name": u.full_name, "role": u.role, "label": auth.ROLE_LABEL[u.role], "side": auth.ROLE_SIDE[u.role],
+    con = db.connect(db_path())
+    try:
+        cid = auth.company_of(con, u)
+        row = con.execute("SELECT name FROM customers WHERE customer_id = ?", (cid,)).fetchone() if cid is not None else None
+    finally:
+        con.close()
+    return {"company_id": cid, "company": row[0] if row else None,"username": u.username, "name": u.full_name, "role": u.role, "label": auth.ROLE_LABEL[u.role], "side": auth.ROLE_SIDE[u.role],
             "is_admin": u.is_admin, "must_change": u.must_change, "all_roles": u.all_roles,
             "roles": [{"role": r, "label": auth.ROLE_LABEL[r]} for r in u.roles]}
 
@@ -257,8 +294,17 @@ def health() -> dict:
 
 
 def companies() -> dict:
-    """The two companies by name, for the login page: the seller's letterhead and the buying company its administrator chose."""
-    return {"seller": company.SELLER["short"], "buyer": company.BUYER.get("name")}
+    """The companies by name, for the login page: the seller's letterhead, the main buying company its administrator chose, and the
+    buying companies that have a company login (with its username, which the login page fills in)."""
+    store(db_path())
+    con = db.connect(db_path())
+    try:
+        buyers = [{"username": r[0], "name": r[1]} for r in con.execute(
+            "SELECT u.username, c.name FROM users u JOIN customers c ON c.customer_id = u.company_id WHERE u.all_roles = 1 AND u.active = 1 "
+            "ORDER BY u.user_id")]
+    finally:
+        con.close()
+    return {"seller": company.SELLER["short"], "buyer": company.BUYER.get("name"), "buyers": buyers}
 
 
 def demo_enabled() -> bool:
@@ -327,12 +373,12 @@ def switch_role(role: str = Body(..., embed=True), user: dict = Depends(current_
     """A company login (buyer, seller) starts working as another of its own company's roles: the menu on the top bar. Only this
     login changes; a person's own login has one role and may not switch."""
     if role not in {r["role"] for r in user.get("roles", [])}:
-        auditlog.record(db_path(), "permission_denied", user["role"], None, {"tried": f"work as {role}"[:80]})
+        log(user, "permission_denied", None, {"tried": f"work as {role}"[:80]})
         raise HTTPException(403, "This login may not work in that role.")
     s = SESSIONS[dealbridge_session or ""]
     s["user"] = {**s["user"], "role": role, "label": auth.ROLE_LABEL[role]}
     if role != user["role"]:
-        auditlog.record(db_path(), "role_switched", role, None, {"who": user["name"], "from": user["role"]})
+        log(user, "role_switched", None, {"who": user["name"], "from": user["role"]}, actor=role)
     return s["user"]
 
 
@@ -351,7 +397,7 @@ def change_my_password(user: dict = Depends(current_user), current: str = Body(.
     for s in SESSIONS.values():  # every open login of this person may carry on
         if s["user"]["username"].lower() == u.username.lower():
             s["user"]["must_change"] = False
-    auditlog.record(db_path(), "password_changed", user["role"], None, {"who": user["name"]})
+    log(user, "password_changed", None, {"who": user["name"]})
     return {**user, "must_change": False}
 
 
@@ -368,7 +414,7 @@ def meta(user: dict = Depends(current_user)) -> dict:
                 c["risk"] = risk[c["id"]]
         products = [dict(r) for r in con.execute("SELECT product_id AS id, name, list_price FROM products ORDER BY name")]
         vendors = [{"name": r["name"], "risk": r["risk_level"]} for r in con.execute("SELECT name, risk_level FROM vendors ORDER BY name")]
-        buyer_id = company_settings.buyer_company_id(con)
+        buyer_id = my_company(user) if user["side"] == "buyer" else company_settings.buyer_company_id(con)
     finally:
         con.close()
     lim = authority.limits()
@@ -381,15 +427,11 @@ def meta(user: dict = Depends(current_user)) -> dict:
                   "brain": os.getenv("DEALBRIDGE_BRAIN", "human")})
 
 
-def own_company(customer_id: int) -> int:
-    """The buying company's staff buy for their own company once its administrator has chosen it on the Admin page."""
-    con = db.connect(db_path())
-    try:
-        buyer_id = company_settings.buyer_company_id(con)
-    finally:
-        con.close()
+def own_company(customer_id: int, user: dict) -> int:
+    """A buying company's staff buy for their own company (the main one once its administrator has chosen it on the Admin page)."""
+    buyer_id = my_company(user)
     if buyer_id is not None and int(customer_id) != buyer_id:
-        raise HTTPException(400, f"You buy for {company.BUYER.get('name', 'your own company')} only.")
+        raise HTTPException(400, f"You buy for {user.get('company') or 'your own company'} only.")
     return int(customer_id)
 
 
@@ -492,8 +534,10 @@ def load_deal(deal_id: int):
 @app.get("/api/deals")
 def deals(user: dict = Depends(current_user)) -> list:
     st_ = store(db_path())
-    rows = []
+    rows, owners = [], deal_owners()
     for deal_id in st_.list_ids():
+        if not mine(user, deal_id, owners):
+            continue
         s = st_.load(deal_id)
         sc = s.scenario
         last = next((t for t in reversed(s.turns) if t.offer is not None), None)
@@ -521,12 +565,14 @@ def new_deal(user: dict = Depends(current_user), customer_id: int = Body(...), p
             raise HTTPException(404, str(err).strip("'\""))
         finally:
             con.close()
+        if my_company(user) is not None and r["customer_id"] != my_company(user):
+            raise HTTPException(404, f"There is no requisition {requisition_id}.")
         if r["status"] != "approved":
             raise HTTPException(400, f"Requisition {r['number']} is {r['status']}; only an approved one can become a purchase request.")
         customer_id, product_id, qty, budget = r["customer_id"], r["product_id"], r["qty"], r["budget"]
         req = {"id": r["requisition_id"], "number": r["number"]}
     else:
-        customer_id = own_company(customer_id)
+        customer_id = own_company(customer_id, user)
     try:
         deal_id = engine(db_path()).new_deal(customer_id, product_id, int(qty), float(budget), buyer_mode="human" if mode == "human" else "ai",
                                              created_by=user["username"], one_time_fees=float(one_time_fees), requisition=req)
@@ -542,12 +588,12 @@ def new_deal(user: dict = Depends(current_user), customer_id: int = Body(...), p
 
 
 @app.get("/api/deals/{deal_id}")
-def deal(deal_id: int, lang: str = "en", user: dict = Depends(current_user)) -> dict:
+def deal(deal_id: int, lang: str = "en", user: dict = Depends(deal_user)) -> dict:
     return deal_out(load_deal(deal_id), user, lang)
 
 
 @app.post("/api/deals/{deal_id}/advance")
-def advance(deal_id: int, user: dict = Depends(current_user)) -> dict:
+def advance(deal_id: int, user: dict = Depends(deal_user)) -> dict:
     """Play the next AI turn, if it is an AI's turn. The website calls this in a loop, with a typing animation in between."""
     try:
         turn = engine(db_path()).advance_ai(deal_id)
@@ -557,7 +603,7 @@ def advance(deal_id: int, user: dict = Depends(current_user)) -> dict:
 
 
 @app.post("/api/deals/{deal_id}/move")
-def move(deal_id: int, user: dict = Depends(current_user), action: str = Body("offer"), discount_percent: float = Body(0.0),
+def move(deal_id: int, user: dict = Depends(deal_user), action: str = Body("offer"), discount_percent: float = Body(0.0),
          advance_percent: float = Body(0.0), payment_days: int = Body(30), freebies_cost: float = Body(0.0), message: str = Body("")) -> dict:
     try:
         r = engine(db_path()).submit_human(deal_id, user["role"], {"action": action, "discount_percent": discount_percent, "advance_percent": advance_percent,
@@ -569,7 +615,7 @@ def move(deal_id: int, user: dict = Depends(current_user), action: str = Body("o
 
 
 @app.post("/api/deals/{deal_id}/seat")
-def seat(deal_id: int, user: dict = Depends(current_user), mode: str = Body(..., embed=True)) -> dict:
+def seat(deal_id: int, user: dict = Depends(deal_user), mode: str = Body(..., embed=True)) -> dict:
     try:
         engine(db_path()).set_mode(deal_id, user["role"], mode)
     except (PermissionError, ValueError) as err:
@@ -578,7 +624,7 @@ def seat(deal_id: int, user: dict = Depends(current_user), mode: str = Body(...,
 
 
 @app.post("/api/deals/{deal_id}/decide")
-def decide(deal_id: int, user: dict = Depends(current_user), approve: bool = Body(..., embed=True)) -> dict:
+def decide(deal_id: int, user: dict = Depends(deal_user), approve: bool = Body(..., embed=True)) -> dict:
     try:
         ok = engine(db_path()).manager_decide(deal_id, user["role"], approve)
     except PermissionError as err:
@@ -587,7 +633,7 @@ def decide(deal_id: int, user: dict = Depends(current_user), approve: bool = Bod
 
 
 @app.post("/api/deals/{deal_id}/signoff")
-def signoff(deal_id: int, user: dict = Depends(current_user), approve: bool = Body(...), note: str = Body("")) -> dict:
+def signoff(deal_id: int, user: dict = Depends(deal_user), approve: bool = Body(...), note: str = Body("")) -> dict:
     """The next person in this company's sign-off chain approves or refuses the agreed deal (authority.py)."""
     try:
         ok = engine(db_path()).signoff(deal_id, user["role"], approve, by=user["name"], note=note)
@@ -597,7 +643,7 @@ def signoff(deal_id: int, user: dict = Depends(current_user), approve: bool = Bo
 
 
 @app.post("/api/deals/{deal_id}/fulfil")
-def fulfil(deal_id: int, user: dict = Depends(current_user), step: str = Body(...), note: str = Body("")) -> dict:
+def fulfil(deal_id: int, user: dict = Depends(deal_user), step: str = Body(...), note: str = Body("")) -> dict:
     """One step after the deal is signed off: the tax invoice, the goods received, the payment released or received."""
     try:
         entry = engine(db_path()).fulfil(deal_id, user["role"], step, by=user["name"], note=note)
@@ -626,7 +672,7 @@ def _buyer_city(deal_id: int) -> str:
 
 
 @app.get("/api/deals/{deal_id}/purchase_order.pdf")
-def purchase_order_pdf(deal_id: int, user: dict = Depends(current_user)):
+def purchase_order_pdf(deal_id: int, user: dict = Depends(deal_user)):
     s = load_deal(deal_id)
     po = s.fulfilment.get("purchase_order")
     if s.final_offer is None or not po:
@@ -637,7 +683,7 @@ def purchase_order_pdf(deal_id: int, user: dict = Depends(current_user)):
 
 
 @app.get("/api/deals/{deal_id}/invoice.pdf")
-def invoice_pdf(deal_id: int, user: dict = Depends(current_user)):
+def invoice_pdf(deal_id: int, user: dict = Depends(deal_user)):
     s = load_deal(deal_id)
     inv, po = s.fulfilment.get("invoice"), s.fulfilment.get("purchase_order")
     if s.final_offer is None or not inv:
@@ -648,7 +694,7 @@ def invoice_pdf(deal_id: int, user: dict = Depends(current_user)):
 
 
 @app.get("/api/deals/{deal_id}/quotation.pdf")
-def quotation_pdf(deal_id: int, user: dict = Depends(current_user)):
+def quotation_pdf(deal_id: int, user: dict = Depends(deal_user)):
     s = load_deal(deal_id)
     if s.final_offer is None:
         raise HTTPException(400, "There is no agreed offer yet.")
@@ -657,7 +703,7 @@ def quotation_pdf(deal_id: int, user: dict = Depends(current_user)):
 
 
 @app.get("/api/deals/{deal_id}/summary.pdf")
-def summary_pdf(deal_id: int, user: dict = Depends(current_user)):
+def summary_pdf(deal_id: int, user: dict = Depends(deal_user)):
     need(user, SELLER_ROLES, "download the seller's confidential deal summary")
     s = load_deal(deal_id)
     if s.final_offer is None:
@@ -672,7 +718,7 @@ def summary_pdf(deal_id: int, user: dict = Depends(current_user)):
 
 @app.get("/api/deals/{deal_id}/insights")
 def deal_insights(deal_id: int, discount: float | None = None, advance: float | None = None, days: int | None = None,
-                  extras: float | None = None, user: dict = Depends(current_user)) -> dict:
+                  extras: float | None = None, user: dict = Depends(deal_user)) -> dict:
     """Seller side only: the what-if figures, the three models' advice, the customer card and the negotiation memory.
     Terms left out start from the buyer's latest offer."""
     need(user, SELLER_ROLES, "see the seller's private figures")
@@ -716,8 +762,10 @@ def deal_insights(deal_id: int, discount: float | None = None, advance: float | 
 def approvals(user: dict = Depends(current_user), lang: str = "en") -> list:
     need(user, ("sales_manager", "finance_head"), "see approvals")
     st_ = store(db_path())
-    out = []
+    out, owners = [], deal_owners()
     for deal_id in st_.list_ids():
+        if not mine(user, deal_id, owners):
+            continue
         s = st_.load(deal_id)
         v = Engine.view_for(s, user["side"])
         if v["pending"] or (s.outcome == "accepted" and s.decisions.get(user["side"], False) is None):
@@ -729,9 +777,11 @@ def approvals(user: dict = Depends(current_user), lang: str = "en") -> list:
 def tasks(user: dict = Depends(current_user)) -> list:
     """What this person has to do now: a manager's decision, a sign-off, an order step, or a requisition to approve or order."""
     role, side = user["role"], user["side"]
-    out = []
+    out, owners = [], deal_owners()
     st_ = store(db_path())
     for deal_id in st_.list_ids():
+        if not mine(user, deal_id, owners):
+            continue
         s = st_.load(deal_id)
         sc = s.scenario
         title = f"Deal {deal_id}: {sc.qty} x {sc.product_name}, {sc.customer_name}"
@@ -752,6 +802,8 @@ def tasks(user: dict = Depends(current_user)) -> list:
         con = db.connect(db_path())
         try:
             for r in requisitions.list_all(con):
+                if my_company(user) is not None and r["customer_id"] != my_company(user):
+                    continue
                 head = f"{r['number']}: {r['qty']} x {r['product']} for {r['department']}"
                 if r["status"] == "waiting" and r["waiting_for"] == role:
                     out.append({"kind": "requisition", "requisition_id": r["requisition_id"], "title": head, "what": "Approve the requisition",
@@ -768,7 +820,7 @@ def requisitions_list(user: dict = Depends(current_user)) -> list:
     need(user, BUYER_ROLES, "see the purchase requisitions")
     con = db.connect(db_path())
     try:
-        rows = requisitions.list_all(con)
+        rows = [r for r in requisitions.list_all(con) if my_company(user) is None or r["customer_id"] == my_company(user)]
     finally:
         con.close()
     for r in rows:
@@ -784,7 +836,7 @@ def requisitions_list(user: dict = Depends(current_user)) -> list:
 def requisition_new(user: dict = Depends(current_user), department: str = Body(...), customer_id: int = Body(...), product_id: int = Body(...),
                     qty: int = Body(...), budget: float = Body(...), justification: str = Body(...), need_by: str = Body("")) -> dict:
     need(user, ("requester",), "raise a purchase requisition")
-    customer_id = own_company(customer_id)
+    customer_id = own_company(customer_id, user)
     con = db.connect(db_path())
     try:
         rid = requisitions.create(con, user["username"], department, int(customer_id), int(product_id), int(qty), float(budget),
@@ -794,7 +846,7 @@ def requisition_new(user: dict = Depends(current_user), department: str = Body(.
         raise HTTPException(400, str(err))
     finally:
         con.close()
-    auditlog.record(db_path(), "requisition", user["role"], None, {"requisition": number, "action": "raised", "budget": float(budget)})
+    log(user, "requisition", None, {"requisition": number, "action": "raised", "budget": float(budget)})
     return {"id": rid, "number": number}
 
 
@@ -803,6 +855,8 @@ def requisition_decide(requisition_id: int, user: dict = Depends(current_user), 
     need(user, ("purchase_manager", "finance_head"), "approve purchase requisitions")
     con = db.connect(db_path())
     try:
+        if my_company(user) is not None and requisitions.get(con, requisition_id)["customer_id"] != my_company(user):
+            raise KeyError(f"There is no requisition {requisition_id}.")
         r = requisitions.decide(con, requisition_id, user["role"], approve, user["name"], note, reminders.today(con))
     except KeyError as err:
         raise HTTPException(404, str(err).strip("'\""))
@@ -812,7 +866,7 @@ def requisition_decide(requisition_id: int, user: dict = Depends(current_user), 
         raise HTTPException(400, str(err))
     finally:
         con.close()
-    auditlog.record(db_path(), "requisition", user["role"], None, {"requisition": r["number"], "action": "approved" if approve else "rejected"})
+    log(user, "requisition", None, {"requisition": r["number"], "action": "approved" if approve else "rejected"})
     return clean(r)
 
 
@@ -842,7 +896,16 @@ def dashboard_view(user: dict = Depends(current_user)) -> dict:
 @app.get("/api/audit")
 def audit(user: dict = Depends(current_user), event: str | None = None) -> dict:
     need(user, AUDIT_ROLES, "read the audit log")
-    return clean({"labels": AUDIT_TEXT, "counts": auditlog.counts(db_path()), "rows": auditlog.recent(db_path(), 200, event)})
+    cid = my_company(user)
+    if cid is None:
+        return clean({"labels": AUDIT_TEXT, "counts": auditlog.counts(db_path()), "rows": auditlog.recent(db_path(), 200, event)})
+    # a buying company reads only its own lines: its people's steps and what happened in its own deals
+    owners = deal_owners()
+    own = [r for r in auditlog.recent(db_path(), 1_000_000) if r.get("company_id") == cid or (r.get("deal_id") is not None and owners.get(r["deal_id"]) == cid)]
+    counts = {}
+    for r in own:
+        counts[r["event"]] = counts.get(r["event"], 0) + 1
+    return clean({"labels": AUDIT_TEXT, "counts": counts, "rows": [r for r in own if event is None or r["event"] == event][:200]})
 
 
 # ------------------------------------------------------------------------------------------------ the morning digest
@@ -858,7 +921,7 @@ def digest_view(user: dict = Depends(current_user)) -> dict:
         waiting = reminders.pending(con, as_of) if user["side"] == "seller" else None
     finally:
         con.close()
-    d = digest.build(db_path(), user["role"], as_of)
+    d = digest.build(db_path(), user["role"], as_of, my_company(user))
     return clean({"as_of": as_of, "offset": offset, "digest": d, "text": digest.to_text(d, user["name"]), "telegram_linked": bool(chats),
                   "telegram_bot": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),  # the bot (bot.py) runs where its token is
                   "waiting_payments": waiting.to_dict("records") if waiting is not None and not waiting.empty else []})
@@ -1025,7 +1088,7 @@ def no_model(prompt: str, system: str) -> dict:
 def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(...), product_id: int = Body(...), qty: int = Body(...),
                     budget: float = Body(...), vendors: list[str] = Body(...), rounds: int = Body(5), rules_only: bool = Body(True)) -> dict:
     need(user, PURCHASING_ROLES, "compare vendors")
-    customer_id = own_company(customer_id)
+    customer_id = own_company(customer_id, user)
     con = db.connect(db_path())
     try:
         c = con.execute("SELECT name, risk_level FROM customers WHERE customer_id = ?", (customer_id,)).fetchone()
@@ -1058,7 +1121,7 @@ def compare_vendors(user: dict = Depends(current_user), customer_id: int = Body(
 # ------------------------------------------------------------------------------------------------ the Admin page (each company's own set-up)
 
 def admin_record(user: dict, what: str, **detail) -> None:
-    auditlog.record(db_path(), "admin_change", user["role"], None, {"what": what, "by": user["name"], **detail})
+    log(user, "admin_change", None, {"what": what, "by": user["name"], **detail})
 
 
 def _me(con, user: dict) -> auth.User:
@@ -1074,7 +1137,7 @@ def admin_staff(user: dict = Depends(current_user)) -> dict:
     need_admin(user, "see the staff list")
     con = db.connect(db_path())
     try:
-        rows = auth.staff(con, user["side"])
+        rows = auth.staff(con, user["side"], my_company(user))
         linked = {r[0].lower() for r in con.execute("SELECT DISTINCT u.username FROM telegram_links t JOIN users u ON u.user_id = t.user_id")}
     finally:
         con.close()
@@ -1163,6 +1226,7 @@ def admin_settings(user: dict = Depends(current_user)) -> dict:
 @app.post("/api/admin/company")
 def admin_company(user: dict = Depends(current_user), details: dict | None = Body(None), reset: bool = Body(False)) -> dict:
     need_admin(user, "change the company details")
+    shared_buying_setup(user, "change the company details")
     con = db.connect(db_path())
     try:
         company_settings.save_company(con, user["side"], None if reset else (details or {}))
@@ -1180,6 +1244,7 @@ def admin_rules(user: dict = Depends(current_user), policy: dict | None = Body(N
                 reset: bool = Body(False)) -> dict:
     """The company's own rules (the AIs and the rule checker follow them from the next move) and its sign-off amounts."""
     need_admin(user, "change the company rules")
+    shared_buying_setup(user, "change the company rules")
     if not reset and (policy is None or sign_offs is None):
         raise HTTPException(400, "Send the rules and the sign-off amounts together.")
     con = db.connect(db_path())
@@ -1192,6 +1257,22 @@ def admin_rules(user: dict = Depends(current_user), policy: dict | None = Body(N
     admin_record(user, "rules back to the handbook's" if reset else "rules saved", **({} if reset else {"policy": policy, "sign_offs": sign_offs}))
     settings_in_force()
     return admin_settings(user)
+
+
+def shared_buying_setup(user: dict, what: str) -> None:
+    """The five buying companies share one set of buying rules, sign-off amounts, company details and vendor list: the main buying
+    company's administrator keeps them, and the others read them."""
+    if user["side"] != "buyer":
+        return
+    con = db.connect(db_path())
+    try:
+        main = company_settings.buyer_company_id(con)
+        name = con.execute("SELECT name FROM customers WHERE customer_id = ?", (main,)).fetchone() if main is not None else None
+    finally:
+        con.close()
+    if main is not None and my_company(user) != main:
+        log(user, "permission_denied", None, {"tried": what})
+        raise HTTPException(403, f"The buying companies share this set-up; {name[0] if name else 'the main buying company'}'s administrator keeps it.")
 
 
 def _own_list(user: dict, kind: str) -> catalog.Catalog:
@@ -1221,6 +1302,7 @@ def admin_list(kind: str, user: dict = Depends(current_user)) -> dict:
 def admin_list_add(kind: str, user: dict = Depends(current_user), values: dict = Body(..., embed=True)) -> dict:
     need_admin(user, f"add to the {kind} list")
     cat = _own_list(user, kind)
+    shared_buying_setup(user, f"add to the {kind} list")
     con = db.connect(db_path())
     try:
         row_id = catalog.add(con, kind, values)
@@ -1236,6 +1318,7 @@ def admin_list_add(kind: str, user: dict = Depends(current_user), values: dict =
 def admin_list_change(kind: str, row_id: int, user: dict = Depends(current_user), values: dict = Body(..., embed=True)) -> dict:
     need_admin(user, f"change the {kind} list")
     cat = _own_list(user, kind)
+    shared_buying_setup(user, f"change the {kind} list")
     con = db.connect(db_path())
     try:
         catalog.update(con, kind, row_id, values)
@@ -1253,6 +1336,7 @@ def admin_list_change(kind: str, row_id: int, user: dict = Depends(current_user)
 def admin_list_delete(kind: str, row_id: int, user: dict = Depends(current_user)) -> dict:
     need_admin(user, f"delete from the {kind} list")
     cat = _own_list(user, kind)
+    shared_buying_setup(user, f"delete from the {kind} list")
     con = db.connect(db_path())
     try:
         name = catalog.delete(con, kind, row_id)
@@ -1271,6 +1355,7 @@ async def admin_list_import(kind: str, user: dict = Depends(current_user), file:
     """An Excel or CSV file: first checked and shown (write=false), then saved as a whole (write=true) when no row has a problem."""
     need_admin(user, f"import the {kind} list")
     cat = _own_list(user, kind)
+    shared_buying_setup(user, f"import the {kind} list")
     data = await file.read()
     try:
         file_rows = sheets.read_table(data, file.filename or "")

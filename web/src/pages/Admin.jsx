@@ -19,7 +19,7 @@ export default function Admin() {
   return (
     <div className="mx-auto max-w-6xl">
       <div className="label">Your company</div>
-      <h1 className="mt-1 text-4xl font-semibold">Admin · {companyName(health, user.side)}</h1>
+      <h1 className="mt-1 text-4xl font-semibold">Admin · {user.company || companyName(health, user.side)}</h1>
       <p className="mt-1 max-w-3xl text-ink-soft">Your company's own set-up: who works here and what each person may do, the details on your documents, your rules and sign-off amounts, and your lists. Every change is written to the audit log.</p>
       <div className="mt-6 max-w-full overflow-x-auto"><Tabs tabs={TABS[user.side]} value={tab} onChange={setTab} /></div>
       <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
