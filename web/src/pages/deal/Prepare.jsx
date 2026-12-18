@@ -10,6 +10,11 @@ import { api, ROLE_NAV, rupees, short, terms } from "../../lib";
 
 const pct = (x, d = 0) => (x == null ? "–" : `${(x * 100).toFixed(d)}%`);
 
+// A model without enough of this company's own past deals gives no advice; it says why instead.
+function NoAdvice({ title, why }) {
+  return <div className="rounded-xl bg-paper p-3"><div className="font-medium">{title}</div><p className="mt-1 text-xs text-ink-mute">{why || "Not enough past deals yet."}</p></div>;
+}
+
 function Range({ label, value, min, max, step, unit = "", onChange }) {
   return (
     <label className="block">
@@ -68,19 +73,19 @@ function SellerPrep({ deal }) {
         <Card className="p-5">
           <div className="flex items-center gap-2"><Brain className="h-4 w-4 text-pine-700" /><h3 className="text-lg font-semibold">What the models say</h3></div>
           <div className="mt-3 space-y-3 text-sm">
-            <div className="rounded-xl bg-paper p-3">
+            {price ? <div className="rounded-xl bg-paper p-3">
               <div className="flex items-center justify-between"><span className="font-medium">Chance this offer wins</span><span className="font-display text-xl font-semibold">{pct(price.current?.p_win)}</span></div>
               {price.suggestion && <p className="mt-1 text-xs text-ink-soft">Best expected profit: {price.suggestion.discount}% off, {price.suggestion.advance}% advance, {price.suggestion.days} days (wins {pct(price.suggestion.p_win)}, expected profit {short(price.suggestion.expected_profit)} vs {short(price.current?.expected_profit)} now).</p>}
               {price.current && !price.current.in_range && <p className="mt-1 text-xs text-warn">These terms are outside what the model learned from, so treat this as a rough guess.</p>}
-            </div>
-            <div className="rounded-xl bg-paper p-3">
+            </div> : <NoAdvice title="Chance this offer wins" why={x.notes?.price} />}
+            {credit ? <div className="rounded-xl bg-paper p-3">
               <div className="flex items-center justify-between"><span className="font-medium">Chance of late payment</span><span className="flex items-center gap-2"><Badge tone={colorTone({ low: "green", medium: "yellow", high: "red" }[credit.band])}>{credit.band}</Badge><span className="font-display text-xl font-semibold">{pct(credit.p_late)}</span></span></div>
               <ul className="mt-1 list-disc pl-4 text-xs text-ink-soft">{credit.reasons.slice(0, 3).map((r) => <li key={r}>{r}</li>)}</ul>
-            </div>
-            <div className="rounded-xl bg-paper p-3">
+            </div> : <NoAdvice title="Chance of late payment" why={x.notes?.credit} />}
+            {x.unusual ? <div className="rounded-xl bg-paper p-3">
               <div className="flex items-center justify-between"><span className="font-medium">Does this deal look unusual?</span><Badge tone={x.unusual.flagged ? "warn" : "go"}>{x.unusual.flagged ? "worth a look" : "looks normal"}</Badge></div>
               {x.unusual.why && <p className="mt-1 text-xs text-ink-soft">{x.unusual.why}</p>}
-            </div>
+            </div> : <NoAdvice title="Does this deal look unusual?" why={x.notes?.unusual} />}
           </div>
         </Card>
         {card && (
@@ -88,7 +93,7 @@ function SellerPrep({ deal }) {
             <div className="flex items-center gap-2"><Users className="h-4 w-4 text-pine-700" /><h3 className="text-lg font-semibold">{card.customer.name}</h3></div>
             <p className="text-xs text-ink-mute">{card.customer.sector} · {card.customer.size} · {card.customer.city} · {card.customer.years_in_business} years in business · risk {card.customer.risk_level}</p>
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              {[["Won / lost", `${card.won} / ${card.lost}`], ["Usual discount", `${card.avg_discount?.toFixed(1)}%`], ["Pays late by", `${Math.round(card.avg_days_late || 0)} d`]].map(([k, v]) => <div key={k} className="rounded-xl bg-paper p-2"><div className="text-[11px] text-ink-mute">{k}</div><div className="font-semibold">{v}</div></div>)}
+              {[["Won / lost", `${card.won} / ${card.lost}`], ["Usual discount", card.avg_discount == null ? "none yet" : `${card.avg_discount.toFixed(1)}%`], ["Pays late by", card.avg_days_late == null ? "none yet" : `${Math.round(card.avg_days_late)} d`]].map(([k, v]) => <div key={k} className="rounded-xl bg-paper p-2"><div className="text-[11px] text-ink-mute">{k}</div><div className="font-semibold">{v}</div></div>)}
             </div>
             {card.unpaid?.length > 0 && <p className="mt-3 text-xs text-ink-soft">Still owes {rupees(card.unpaid.reduce((s, u) => s + u.balance, 0))} on {card.unpaid.length} earlier deal{card.unpaid.length > 1 ? "s" : ""}.</p>}
             {card.price_memory?.length > 0 && <div className="mt-3"><div className="text-xs font-medium text-ink-soft">Last prices for {card.product.name}</div><ul className="mt-1 space-y-0.5 text-xs text-ink-mute">{card.price_memory.slice(0, 3).map((p) => <li key={p.deal_id}>{p.created}: {p.qty} at {p.discount_percent}% off ({rupees(p.net_unit_price)} each)</li>)}</ul></div>}

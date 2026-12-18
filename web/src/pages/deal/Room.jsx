@@ -120,6 +120,51 @@ function Seats({ deal, onDeal }) {
   );
 }
 
+// Before the negotiation: the seller accepts the purchase request, then the buyer confirms it. Only then do the AIs start.
+function Handshake({ deal, onDeal }) {
+  const toast = useToast();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState("");
+  const w = deal.waiting_for;
+  const seller = w.side === "seller";
+  const answer = async (accept) => {
+    setBusy(accept ? "yes" : "no");
+    try { onDeal(await api(`/api/deals/${deal.id}/respond`, { method: "POST", body: { accept, note } })); toast(accept ? (seller ? "Request accepted." : "Confirmed: the negotiation starts.") : "Answered."); }
+    catch (e) { toast(e.message, "stop"); } finally { setBusy(""); }
+  };
+  const steps = [
+    { who: "The buyer sends the purchase request", done: true },
+    { who: "The seller accepts it", done: deal.handshake?.seller?.accepted, now: seller },
+    { who: "The buyer confirms it", done: deal.handshake?.buyer?.accepted, now: !seller },
+    { who: "The AIs negotiate", done: false },
+  ];
+  return (
+    <div className="mx-auto max-w-xl rounded-2xl border border-gold-100 bg-gold-50/60 p-5">
+      <div className="text-sm font-semibold">Purchase request: {deal.qty} × {deal.product} for {deal.customer}, from {deal.seller}, list {short(deal.list_value)}</div>
+      <ol className="mt-3 grid gap-1.5 text-sm">
+        {steps.map((s, i) => (
+          <li key={i} className={`flex items-center gap-2 ${s.done ? "text-go" : s.now ? "font-semibold text-ink" : "text-ink-mute"}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-go/15" : s.now ? "bg-gold-400 text-pine-900" : "bg-paper-line"}`}>{s.done ? <Check className="h-3 w-3" /> : i + 1}</span>{s.who}
+          </li>
+        ))}
+      </ol>
+      {deal.handshake?.seller?.note && <p className="mt-2 text-xs text-ink-soft">The seller's note: {deal.handshake.seller.note}</p>}
+      {deal.can_respond ? (
+        <div className="mt-4 grid gap-2">
+          <p className="text-sm text-ink-soft">{seller ? "Accept to take this request; once the buyer confirms, Meera negotiates it for you inside the company rules." : "The seller accepted your request. Confirm it and Rohan starts negotiating for you."}</p>
+          <input className="input" placeholder="A note with your answer (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="flex gap-2">
+            <Button onClick={() => answer(true)} loading={busy === "yes"}><Check className="h-4 w-4" /> {seller ? "Accept the request" : "Confirm and start"}</Button>
+            <Button variant="danger" onClick={() => answer(false)} loading={busy === "no"}>{seller ? "Decline" : "Withdraw"}</Button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-ink-mute">{seller ? (deal.side === "seller" ? "Waiting for your Salesperson or Sales Manager to accept it." : "Waiting for the seller to accept your request...") : (deal.side === "buyer" ? "Waiting for your Requester or Procurement Officer to confirm it." : "Accepted. Waiting for the buyer to confirm...")}</p>
+      )}
+    </div>
+  );
+}
+
 export default function Room({ deal, onDeal, typingSide, paused, setPaused, goTo }) {
   const { user } = useAuth();
   const scroller = useRef(null);
@@ -152,7 +197,8 @@ export default function Room({ deal, onDeal, typingSide, paused, setPaused, goTo
           {open && <Button size="sm" variant="quiet" onClick={() => setPaused(!paused)}>{paused ? <><Play className="h-3.5 w-3.5" /> Resume the AIs</> : <><Pause className="h-3.5 w-3.5" /> Pause</>}</Button>}
         </div>
         <div ref={scroller} className="flex-1 space-y-4 overflow-y-auto px-5 py-5" style={{ maxHeight: "62vh" }}>
-          {items.length === 0 && !typingSide && <div className="py-16 text-center text-sm text-ink-mute">The seller speaks first. {deal.modes.seller === "ai" ? "Meera is reading the request..." : ""}</div>}
+          {open && w?.kind === "accept" && <Handshake deal={deal} onDeal={onDeal} />}
+          {items.length === 0 && !typingSide && w?.kind !== "accept" && <div className="py-16 text-center text-sm text-ink-mute">The seller speaks first. {deal.modes.seller === "ai" ? "Meera is reading the request..." : ""}</div>}
           {items.map((it) => it.kind === "round" ? <RoundLine key={it.key} round={it.round} extra={it.extra} />
             : it.kind === "event" ? <EventLine key={it.key} e={it.e} mySide={deal.side} />
             : <Bubble key={it.key} turn={it.turn} mySide={deal.side} before={it.before} index={it.index} />)}

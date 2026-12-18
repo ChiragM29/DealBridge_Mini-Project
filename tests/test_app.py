@@ -134,6 +134,18 @@ def test_the_login_screen_shows_first_and_rejects_wrong_passwords(web):
     assert not at.sidebar.radio
 
 
+def test_only_the_two_main_companies_can_use_this_older_app(web):
+    con = db.connect(web[0])
+    auth.add_company_logins(con, str(web[1] / "demo_users.txt"))
+    con.close()
+    for username, allowed in (("buyer", True), ("seller", True), ("ganga", False), ("hoysala", False)):
+        at = new_app()
+        log_in(at, web[1], username)
+        refused = any("not in this older app" in e.value for e in at.error)
+        assert refused == (not allowed), username
+        assert bool(at.sidebar.button) == allowed, username
+
+
 def test_five_wrong_passwords_lock_the_account(web):
     at = new_app()
     for _ in range(5):

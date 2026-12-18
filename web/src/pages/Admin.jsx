@@ -16,6 +16,9 @@ const TABS = {
 export default function Admin() {
   const { user, health } = useAuth();
   const [tab, setTab] = useState("staff");
+  const [keeper, setKeeper] = useState(null); // the main company that keeps the rules and lists the companies on this side share
+  useEffect(() => { api("/api/admin/settings").then((x) => setKeeper(x.kept_by || null)).catch(() => {}); }, []);
+  const shared = keeper && tab !== "staff" && !(tab === "company" && user.side === "seller");
   return (
     <div className="mx-auto max-w-6xl">
       <div className="label">Your company</div>
@@ -23,6 +26,7 @@ export default function Admin() {
       <p className="mt-1 max-w-3xl text-ink-soft">Your company's own set-up: who works here and what each person may do, the details on your documents, your rules and sign-off amounts, and your lists. Every change is written to the audit log.</p>
       <div className="mt-6 max-w-full overflow-x-auto"><Tabs tabs={TABS[user.side]} value={tab} onChange={setTab} /></div>
       <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
+        {shared && <p className="mb-4 rounded-xl bg-gold-50 px-4 py-3 text-sm text-ink-soft">The {user.side === "seller" ? "selling" : "buying"} companies share this part. <b>{keeper}</b> keeps it; you can read it here but not change it.</p>}
         {tab === "staff" && <Staff />}
         {tab === "company" && <Company />}
         {tab === "rules" && <Rules />}

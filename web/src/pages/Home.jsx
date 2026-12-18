@@ -57,7 +57,7 @@ export default function Home() {
   const load = () => {
     api("/api/digest").then(setD).catch((e) => toast(e.message, "stop"));
     api("/api/deals").then(setDeals).catch(() => {});
-    api("/api/tasks").then((t) => setTasks(t.filter((x) => x.kind !== "manager"))).catch(() => {}); // managers' decisions come with the digest
+    api("/api/tasks").then((t) => setTasks(t.filter((x) => x.kind !== "manager" && x.kind !== "accept"))).catch(() => {}); // managers' decisions come with the digest
   };
   useEffect(() => {
     load();
@@ -113,7 +113,7 @@ export default function Home() {
               {g && total === 0 && <Empty icon={CheckCircle2} title="Nothing needs you right now.">New requests, replies, approvals and steps of the paperwork will show up here, and in the Telegram digest.</Empty>}
               {needs.map((a) => (
                 <Row key={`${a.kind}${a.deal_id}`} to={`/app/deals/${a.deal_id}`} icon={a.kind === "move" ? Clock3 : ShieldCheck} tone={a.kind === "move" ? "pine" : "warn"}
-                  title={`Deal ${a.deal_id}: ${a.qty} × ${a.product}`} sub={`${a.customer} · ${a.what}`} />
+                  title={`Deal ${a.deal_id}: ${a.qty} × ${a.product}`} sub={`${seller ? a.customer : a.seller} · ${a.what}`} />
               ))}
               {tasks.map((t) => (
                 <Row key={`${t.kind}${t.deal_id || t.requisition_id}${t.step || ""}`} to={t.deal_id ? `/app/deals/${t.deal_id}` : t.kind === "order" ? `/app/deals?new=1&req=${t.requisition_id}` : "/app/requisitions"}

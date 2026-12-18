@@ -144,6 +144,11 @@ export function EventLine({ e, mySide }) {
     icon = ShieldCheck; tone = e.approved ? "bg-go/10 text-go" : "bg-stop/10 text-stop";
     const who = SIGNER_WORD[e.role] || plain(e.role).slice(0, -1);
     text = e.approved ? `The ${who} signed off the deal.` : `The ${who} refused to sign, so the deal ended.`;
+  } else if (e.event === "request_answer") {
+    icon = e.accepted ? Check : ShieldCheck; tone = e.accepted ? "bg-go/10 text-go" : "bg-stop/10 text-stop";
+    text = e.who === "seller"
+      ? (e.accepted ? "The seller accepted the purchase request." : "The seller declined the purchase request.")
+      : (e.accepted ? "The buyer confirmed the request. The negotiation starts." : "The buyer withdrew the request.");
   } else if (e.event === "orders_issued") {
     icon = FileText; tone = "bg-pine-50 text-pine-700";
     text = "The purchase order and the sales order were issued.";

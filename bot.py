@@ -56,15 +56,14 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 async def push_reminders(context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Send each reminder that has come due once to every linked seller chat. Returns how many messages were sent."""
+    """Send each reminder that has come due once to every linked chat of the selling company it belongs to. Returns how many messages were sent."""
     db_path = context.application.bot_data["db_path"]
     con = db.connect(db_path)
     try:
         reminders.sync(con)
-        open_ = reminders.open_reminders(con)
         sent = 0
-        for chat_id, _user in phone.linked_chats(con, "seller"):
-            for r in open_:
+        for chat_id, user in phone.linked_chats(con, "seller"):
+            for r in reminders.open_reminders(con, seller_id=user.seller_id):  # only that person's own company's
                 if con.execute("SELECT 1 FROM reminder_pushes WHERE reminder_id = ? AND chat_id = ?", (r["reminder_id"], chat_id)).fetchone():
                     continue
                 await context.bot.send_message(chat_id=chat_id, text="Reminder: " + r["message"])
@@ -87,7 +86,8 @@ async def send_digests(context: ContextTypes.DEFAULT_TYPE) -> int:
     finally:
         con.close()
     for chat_id, user in chats:
-        await context.bot.send_message(chat_id=chat_id, text=digest.to_text(digest.build(db_path, user.role, company_id=company[user.user_id]),
+        await context.bot.send_message(chat_id=chat_id, text=digest.to_text(digest.build(db_path, user.role, company_id=company[user.user_id],
+                                                                                          seller_id=user.seller_id),
                                                                              user.full_name))
     return len(chats)
 

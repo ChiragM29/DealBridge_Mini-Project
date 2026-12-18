@@ -11,16 +11,18 @@ Every number comes from the database now; nothing is kept between calls.
 from datetime import date
 
 import auth
+import company
 import dashboard
 import db
 import reminders
-from session import NEGOTIATING_ROLE, Store, waiting_for
+from session import ACCEPT_ROLES, NEGOTIATING_ROLE, Store, waiting_for
 
 SOON_DAYS = 7
 
 
-def build(db_path: str, role: str, as_of: date | None = None, company_id: int | None = None) -> dict:
-    """What this role has to do today. company_id: a buying company sees only its own deals."""
+def build(db_path: str, role: str, as_of: date | None = None, company_id: int | None = None, seller_id: int | None = None) -> dict:
+    """What this role has to do today. company_id: a buying company sees only its own deals; seller_id: and so does a selling company
+    (None: the main one)."""
     if role not in auth.ROLES:
         raise ValueError(f"unknown role {role!r}")
     side = auth.ROLE_SIDE[role]
@@ -28,17 +30,22 @@ def build(db_path: str, role: str, as_of: date | None = None, company_id: int | 
     try:
         as_of = as_of or reminders.today(con)
         actions, approvals = [], []
-        owners = dict(con.execute("SELECT deal_id, customer_id FROM deals")) if company_id is not None else {}
+        owners = {r[0]: (r[1], r[2]) for r in con.execute("SELECT deal_id, customer_id, seller_id FROM deals")}
+        sellers = {None: company.SELLER["short"], **{r[0]: r[1] for r in con.execute("SELECT seller_id, short FROM sellers")}}
         for deal_id in store.list_ids():
-            if company_id is not None and owners.get(deal_id) != company_id:
+            buyer, seller = owners.get(deal_id, (None, None))
+            if (side == "buyer" and company_id is not None and buyer != company_id) or (side == "seller" and seller != seller_id):
                 continue
             s = store.load(deal_id)
             who = waiting_for(s)
             if not who:
                 continue
             sc = s.scenario
-            line = {"deal_id": deal_id, "customer": sc.customer_name, "product": sc.product_name, "qty": sc.qty}
-            if who[0] == "human" and who[1] == side and NEGOTIATING_ROLE[side] == role:
+            line = {"deal_id": deal_id, "customer": sc.customer_name, "product": sc.product_name, "qty": sc.qty,
+                    "seller": sellers.get(seller, "")}
+            if who[0] == "accept" and who[1] == side and role in ACCEPT_ROLES[side]:
+                actions.append({**line, "what": "A purchase request to accept." if side == "seller" else "The seller accepted: confirm the request."})
+            elif who[0] == "human" and who[1] == side and NEGOTIATING_ROLE[side] == role:
                 actions.append({**line, "what": f"Your move: round {s.round} of {s.max_rounds}."})
             elif who[0] == "manager" and who[1] == side and auth.MANAGER_FOR_SIDE[side] == role:
                 what = "A borderline offer in a live negotiation needs your decision." if s.pending else "An agreed deal needs your approval."
@@ -46,7 +53,7 @@ def build(db_path: str, role: str, as_of: date | None = None, company_id: int | 
         out = {"role": role, "as_of": as_of.isoformat(), "actions": actions, "approvals": approvals,
                "payments": {"overdue": [], "due_soon": []}, "reminders": []}
         if side == "seller":
-            p = dashboard.pending_payments(con, as_of)
+            p = dashboard.pending_payments(con, as_of, seller_id)
             for r in p.itertuples(index=False):
                 item = {"deal_id": int(r[0]), "customer": r[1], "product": r[2], "balance": float(r[3]), "due": r[4].isoformat(), "days_overdue": int(r[5])}
                 days_to_due = (r[4] - as_of).days
@@ -54,7 +61,7 @@ def build(db_path: str, role: str, as_of: date | None = None, company_id: int | 
                     out["payments"]["overdue"].append(item)
                 elif days_to_due <= SOON_DAYS:
                     out["payments"]["due_soon"].append({**item, "days_to_due": days_to_due})
-            out["reminders"] = reminders.open_reminders(con, as_of)
+            out["reminders"] = reminders.open_reminders(con, as_of, seller_id)
         return out
     finally:
         con.close()

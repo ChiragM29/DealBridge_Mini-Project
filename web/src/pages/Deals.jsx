@@ -20,7 +20,7 @@ function DealCard({ d }) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-ink-mute">DEAL {d.id}</div>
-            <div className="truncate font-semibold">{d.customer}</div>
+            <div className="truncate font-semibold">{d.partner || d.customer}</div>
           </div>
           <span className="text-xl leading-none" title={d.last_mood || ""}>{MOOD[d.last_mood] || ""}</span>
         </div>
@@ -47,7 +47,7 @@ function NewRequest({ open, onClose, reqId }) {
   const toast = useToast();
   const [meta, setMeta] = useState(null);
   const [req, setReq] = useState(null); // the approved requisition this request comes from, if any
-  const [f, setF] = useState({ customer_id: "", product_id: "", qty: 10, budget: "", one_time_fees: 0, mode: "ai" });
+  const [f, setF] = useState({ customer_id: "", product_id: "", qty: 10, budget: "", one_time_fees: 0, mode: "ai", seller_id: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -73,8 +73,8 @@ function NewRequest({ open, onClose, reqId }) {
   const send = async (e) => {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await api("/api/deals", { method: "POST", body: { ...f, customer_id: +f.customer_id, product_id: +f.product_id, qty: +f.qty, budget: +f.budget, one_time_fees: +f.one_time_fees || 0, requisition_id: req ? req.requisition_id : null } });
-      toast(`Request sent. Deal ${r.id} is open.`);
+      const r = await api("/api/deals", { method: "POST", body: { ...f, customer_id: +f.customer_id, product_id: +f.product_id, qty: +f.qty, budget: +f.budget, one_time_fees: +f.one_time_fees || 0, seller_id: +f.seller_id || 0, requisition_id: req ? req.requisition_id : null } });
+      toast(`Request sent to ${meta.sellers.find((s) => s.id === (+f.seller_id || 0))?.name || "the seller"}. Deal ${r.id} is open.`);
       navigate(`/app/deals/${r.id}`);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
@@ -86,6 +86,12 @@ function NewRequest({ open, onClose, reqId }) {
           {req && <div className="rounded-xl bg-pine-50 px-4 py-3 text-sm text-pine-800 md:col-span-2">From requisition <b>{req.number}</b> ({req.department}), approved by {req.approvals.map((a) => a.by || a.label).join(" and ")}. Its company, item, quantity and budget are used.</div>}
           <Field label="Your company (the buyer)">{meta.buyer_company && !req ? <div className="input bg-paper-deep">{meta.buyer_company.name}, {meta.buyer_company.city}</div>
             : <select className="input" disabled={!!req} value={f.customer_id} onChange={set("customer_id")}>{meta.customers.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.city}</option>)}</select>}</Field>
+          <Field label="Who you ask (the seller)" hint="Only this company sees the request. It must accept before the AIs negotiate.">
+            <select className="input" value={f.seller_id} onChange={set("seller_id")} required>
+              <option value="" disabled>Choose a selling company...</option>
+              {meta.sellers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
           <Field label="What you want to buy"><select className="input" disabled={!!req} value={f.product_id} onChange={set("product_id")}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name} (list {rupees(p.list_price)})</option>)}</select></Field>
           <Field label="Quantity"><input className="input" type="number" min="1" max="1000" disabled={!!req} value={f.qty} onChange={set("qty")} /></Field>
           <Field label="Your budget in rupees" hint={`Private: the seller never sees it. At list price this order is ${rupees(listValue)}.`}><input className="input" type="number" min="1" disabled={!!req} value={f.budget} onChange={set("budget")} /></Field>
@@ -123,7 +129,7 @@ export default function Deals() {
     const id = setInterval(load, 8000); // the board stays fresh while the AIs negotiate elsewhere
     return () => clearInterval(id);
   }, []);
-  const shown = useMemo(() => (deals || []).filter((d) => !q || `${d.id} ${d.customer} ${d.product}`.toLowerCase().includes(q.toLowerCase())), [deals, q]);
+  const shown = useMemo(() => (deals || []).filter((d) => !q || `${d.id} ${d.customer} ${d.seller || ""} ${d.product}`.toLowerCase().includes(q.toLowerCase())), [deals, q]);
 
   return (
     <div className="mx-auto max-w-[1400px]">
@@ -140,7 +146,7 @@ export default function Deals() {
       </div>
 
       {deals && deals.length === 0 && (
-        <div className="mt-8"><Empty icon={Handshake} title="No deals yet.">{canStart ? "Send your first purchase request to start a negotiation." : "Deals appear here when the buying company's Procurement Officer sends a purchase request."}</Empty></div>
+        <div className="mt-8"><Empty icon={Handshake} title="No deals yet.">{canStart ? "Send your first purchase request to start a negotiation." : "Deals appear here when a buying company sends your company a purchase request."}</Empty></div>
       )}
 
       <div className="mt-6 grid gap-3 overflow-x-auto pb-4 md:grid-cols-[repeat(5,minmax(180px,1fr))]">

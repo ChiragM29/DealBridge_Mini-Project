@@ -155,7 +155,7 @@ def health_box(color: str, reasons) -> None:
 
 def deals_table(store: Store, side: str) -> pd.DataFrame:
     rows = []
-    for deal_id in store.list_ids():
+    for deal_id in store.list_ids(main_seller_only=side == "seller"):
         s = store.load(deal_id)
         who = waiting_for(s)
         rows.append({"Deal": deal_id, "Customer": s.scenario.customer_name, "Product": s.scenario.product_name,
@@ -178,6 +178,9 @@ def login_screen() -> None:
         con = db.connect(DB_PATH)
         try:
             user = auth.authenticate(con, username, password, auth.THROTTLE)
+            first = auth.get_user(con, "buyer")  # on a new database no buying company is chosen yet: the main one is this login's
+            main = auth.main_buyer(con) or (first.company_id if first else None)
+            other = user is not None and (user.seller_id is not None or user.company_id not in (None, main))
         except auth.TooManyAttempts as err:
             st.error(str(err))
             return
@@ -186,6 +189,9 @@ def login_screen() -> None:
         if user is None:
             auditlog.record(DB_PATH, "login_failed", username.strip()[:60])
             st.error("Wrong username or password.")
+            return
+        if other:  # this older app knows only the two main companies
+            st.error("This login works on the DealBridge website, not in this older app.")
             return
         st.session_state["user"] = {"username": user.username, "name": user.full_name, "role": user.role}
         st.rerun()
@@ -571,7 +577,7 @@ def room_body(deal_id: int, user: dict, mode: str) -> None:
 def page_room(user: dict) -> None:
     store = get_store(DB_PATH)
     st.header("Negotiation room")
-    ids = store.list_ids()
+    ids = store.list_ids(main_seller_only=auth.ROLE_SIDE[user["role"]] == "seller")
     if not ids:
         st.info("No deals yet.")
         return
@@ -612,7 +618,7 @@ def page_approvals(user: dict) -> None:
     st.header("Approvals")
     st.caption(f"Deals waiting for the {manager}.")
     found = False
-    for deal_id in store.list_ids():
+    for deal_id in store.list_ids(main_seller_only=side == "seller"):
         s = store.load(deal_id)
         v = eng.view_for(s, side)
         waiting = None

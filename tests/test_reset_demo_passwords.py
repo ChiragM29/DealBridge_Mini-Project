@@ -16,7 +16,7 @@ def con(tmp_path):
 
 def test_a_simple_password_is_the_username_and_123_and_passes_the_sites_own_rule():
     assert rdp.simple_password("sales") == "sales123"
-    for username, _, _ in auth.DEMO_USERS:
+    for username, _, _ in auth.DEMO_USERS + auth.COMPANY_LOGINS:
         auth.check_new_password(username, rdp.simple_password(username))  # at least 8 characters, not the username, not a common password
 
 
@@ -43,6 +43,23 @@ def test_people_added_on_the_admin_page_keep_their_own_passwords(con, tmp_path):
     assert "ravi.k" not in rdp.reset(con, str(tmp_path / "demo_users.txt"))
     assert auth.authenticate(con, "ravi.k", own, LoginThrottle()).username == "ravi.k"
     assert "ravi.k" not in (tmp_path / "demo_users.txt").read_text(encoding="utf8")
+
+
+def test_only_the_named_accounts_change_and_the_others_keep_their_lines(con, tmp_path):
+    out = tmp_path / "demo_users.txt"
+    db.load_seed(con, "data")
+    auth.seed_demo_users(con, str(out))
+    auth.add_company_logins(con, str(out))
+
+    def listed():
+        return {line.split()[0]: line.split()[1] for line in out.read_text(encoding="utf8").splitlines()[2:]}
+    before = listed()
+    assert rdp.reset(con, str(out), only=["hoysala", "konkan"]) == ["hoysala", "konkan"]
+    after = listed()
+    assert {u for u in after if after[u] != before[u]} == {"hoysala", "konkan"} and set(after) == set(before)
+    assert all(auth.authenticate(con, u, after[u], LoginThrottle()) for u in ("hoysala", "konkan", "seller", "sales"))
+    with pytest.raises(ValueError):
+        rdp.reset(con, str(out), only=["nobody"])
 
 
 def test_reset_leaves_a_database_without_starting_accounts_alone(con, tmp_path):

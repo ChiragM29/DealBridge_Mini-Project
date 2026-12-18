@@ -33,6 +33,8 @@ from tools import Offer, margin_percent
 SIDES = ("seller", "buyer")
 OTHER = {"seller": "buyer", "buyer": "seller"}
 NEGOTIATING_ROLE = {"seller": "salesperson", "buyer": "procurement_officer"}
+# Before the AIs negotiate, the seller accepts the purchase request and then the buyer confirms it (the handshake): who may do it
+ACCEPT_ROLES = {"seller": ("salesperson", "sales_manager"), "buyer": ("requester", "procurement_officer")}
 SENDER = {("ai", "seller"): "seller_ai", ("ai", "buyer"): "buyer_ai", ("human", "seller"): "salesperson",
           ("human", "buyer"): "procurement_officer", ("manager", "seller"): "manager", ("manager", "buyer"): "manager"}
 
@@ -65,6 +67,8 @@ class Session:
     signoffs: dict = field(default_factory=dict)  # side -> the sign-offs that side's authority rules ask for, in order
     fulfilment: dict = field(default_factory=dict)  # step key -> {"number", "by", "at", "note"} once that step is done
     requisition: dict | None = None  # {"id", "number"} when the purchase request came from an approved requisition
+    seller_id: int | None = None  # the selling company (the sellers table); None: the main one
+    handshake: dict | None = None  # side -> None (waiting) or {"accepted", "by", "at", "note"}; None for deals made without one
 
 
 @dataclass
@@ -105,6 +109,7 @@ def state_to_json(s: Session) -> str:
         "final_offer": asdict(s.final_offer) if s.final_offer else None, "approvals": s.approvals,
         "explanations": s.explanations, "decisions": s.decisions, "status": s.status, "extra_used": s.extra_used,
         "workflow": s.workflow, "signoffs": s.signoffs, "fulfilment": s.fulfilment, "requisition": s.requisition,
+        "handshake": s.handshake, "seller_id": s.seller_id,
     })
 
 
@@ -127,18 +132,19 @@ class Store:
         return db.connect(self.path)
 
     def create(self, scenario: Scenario, customer_id: int, product_id: int, modes: dict, created_by: str = "",
-               max_rounds: int = 5, escalate_borderline: bool = True, workflow: bool = False, requisition: dict | None = None) -> int:
+               max_rounds: int = 5, escalate_borderline: bool = True, workflow: bool = False, requisition: dict | None = None,
+               handshake: bool = False, seller_id: int | None = None) -> int:
         con = self._con()
         try:
             cur = con.execute(
                 "INSERT INTO deals (customer_id, product_id, created, qty, list_price, unit_cost, discount_percent, "
-                "advance_percent, payment_days, freebies_cost, margin_percent, status, days_late) "
-                "VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, NULL, 'negotiating', NULL)",
-                (customer_id, product_id, date.today().isoformat(), scenario.qty, scenario.list_price, scenario.unit_cost))
+                "advance_percent, payment_days, freebies_cost, margin_percent, status, days_late, seller_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, NULL, 'negotiating', NULL, ?)",
+                (customer_id, product_id, date.today().isoformat(), scenario.qty, scenario.list_price, scenario.unit_cost, seller_id))
             deal_id = cur.lastrowid
             scenario = Scenario(**{**asdict(scenario), "deal_id": deal_id})
             session = Session(deal_id, scenario, dict(modes), max_rounds, escalate_borderline, created_by=created_by, workflow=workflow,
-                              requisition=requisition)
+                              requisition=requisition, handshake={"seller": None, "buyer": None} if handshake else None, seller_id=seller_id)
             con.execute("INSERT INTO negotiations (deal_id, scenario_json, state_json, version, created_by) "
                         "VALUES (?, ?, ?, 0, ?)", (deal_id, json.dumps(asdict(scenario)), state_to_json(session), created_by))
             con.commit()
@@ -225,9 +231,13 @@ class Store:
             con.close()
         return bool(row) and row["busy_until"] > now
 
-    def list_ids(self) -> list[int]:
+    def list_ids(self, main_seller_only: bool = False) -> list[int]:
+        """Every negotiated deal, the newest first. main_seller_only: leave out the other selling companies' (the older app, app.py)."""
         con = self._con()
         try:
+            if main_seller_only:
+                return [r[0] for r in con.execute("SELECT n.deal_id FROM negotiations n JOIN deals d USING (deal_id) WHERE d.seller_id IS NULL "
+                                                  "ORDER BY n.deal_id DESC")]
             return [r[0] for r in con.execute("SELECT deal_id FROM negotiations ORDER BY deal_id DESC")]
         finally:
             con.close()
@@ -254,7 +264,12 @@ def incoming_offer(s: Session, side: str) -> Offer | None:
 
 
 def waiting_for(s: Session) -> tuple | None:
-    """Who must act next: ("ai", side), ("human", side), ("manager", side), ("signoff", side), or None when everything is settled."""
+    """Who must act next: ("accept", side) before the negotiation, ("ai", side), ("human", side), ("manager", side), ("signoff", side),
+    or None when everything is settled."""
+    if s.outcome == "open" and s.handshake is not None:
+        for side in SIDES:  # the seller accepts the request first, then the buyer confirms it
+            if s.handshake.get(side) is None:
+                return ("accept", side)
     if s.outcome == "open":
         if s.pending:
             return ("manager", s.pending["side"])
@@ -288,7 +303,7 @@ def overall_status(s: Session, approvals: dict) -> str:
 class Engine:
     def __init__(self, store: Store, seller_index: PolicyIndex, buyer_index: PolicyIndex, seller_llm=None, buyer_llm=None,
                  explain_llm=None, use_llm_explanations: bool = True, claim_seconds: float = 180, memory=None, brain: str = "classic",
-                 max_retries: int = 2, workflow: bool = False, clock=None):
+                 max_retries: int = 2, workflow: bool = False, clock=None, handshake: bool = False):
         """memory: a memory.NegotiationMemory. When given, the Seller AI is briefed on its earlier negotiations with the customer (B8).
         brain: "human" for the human-like negotiators (strategy.py decides, the model speaks, one or two extra rounds when close),
         "classic" for the original agents (the model decides, the gate checks).
@@ -298,7 +313,7 @@ class Engine:
         if brain not in ("human", "classic"):
             raise ValueError("brain must be 'human' or 'classic'")
         self.memory, self.brain, self.max_retries = memory, brain, max_retries
-        self.workflow, self.clock = workflow, clock or date.today
+        self.workflow, self.clock, self.handshake = workflow, clock or date.today, handshake
         self.store, self.seller_index, self.buyer_index = store, seller_index, buyer_index
         self.seller_llm, self.buyer_llm, self.explain_llm = seller_llm, buyer_llm, explain_llm
         self.use_llm_explanations, self.claim_seconds = use_llm_explanations, claim_seconds
@@ -306,22 +321,46 @@ class Engine:
     # ---- creating a deal
     def new_deal(self, customer_id: int, product_id: int, qty: int, budget: float, buyer_mode: str = "ai",
                  seller_mode: str = "ai", created_by: str = "", max_rounds: int = 5, escalate_borderline: bool = True,
-                 one_time_fees: float = 0.0, requisition: dict | None = None) -> int:
+                 one_time_fees: float = 0.0, requisition: dict | None = None, seller_id: int | None = None) -> int:
         """Start a deal. one_time_fees: installation, delivery and similar fees the buyer will pay on top of the price (from the vendor's
-        quotation); they count against the buyer's budget (B1)."""
+        quotation); they count against the buyer's budget (B1). seller_id: the selling company asked (None: the main one)."""
         if qty <= 0 or budget <= 0 or one_time_fees < 0:
             raise ValueError("quantity and budget must be positive and fees cannot be negative")
         customer = self.store.lookup("customers", "customer_id", customer_id)
         product = self.store.lookup("products", "product_id", product_id)
+        if seller_id is not None:
+            self.store.lookup("sellers", "seller_id", seller_id)
         scenario = Scenario(customer["name"], customer["risk_level"], product["name"], int(qty), float(product["list_price"]),
                             float(product["unit_cost"]), float(budget), one_time_fees=float(one_time_fees))
         return self.store.create(scenario, customer_id, product_id, {"seller": seller_mode, "buyer": buyer_mode},
-                                 created_by, max_rounds, escalate_borderline, workflow=self.workflow, requisition=requisition)
+                                 created_by, max_rounds, escalate_borderline, workflow=self.workflow, requisition=requisition,
+                                 handshake=self.handshake, seller_id=seller_id)
+
+    # ---- the handshake: the seller accepts the purchase request, then the buyer confirms it, and only then do the AIs negotiate
+    def respond_request(self, deal_id: int, role: str, accept: bool, by: str = "", note: str = "") -> bool:
+        """The seller accepts or declines the purchase request; then the buyer confirms or withdraws it. A refusal ends the deal before
+        any negotiation. False when it is not this side's turn to answer."""
+        side = auth.ROLE_SIDE.get(role)
+        self._require(role, side, ACCEPT_ROLES.get(side, ()), "answer the purchase request", deal_id)
+        s = self.store.load(deal_id)
+        if waiting_for(s) != ("accept", side):
+            return False
+        version = s.version
+        s.handshake[side] = {"accepted": bool(accept), "by": by or auth.ROLE_LABEL[role], "role": role, "at": self.clock().isoformat(),
+                             "note": " ".join(note.split())[:300]}
+        s.events.append({"round": s.round, "side": "both", "event": "request_answer", "who": side, "accepted": bool(accept)})
+        if not accept:
+            s.outcome, s.status = "declined", "declined"
+        saved = self.store.save(s, version)
+        if saved:
+            auditlog.record(self.store.path, "request_decision", role, deal_id, {"side": side, "accepted": bool(accept)})
+        return saved
 
     # ---- helpers
     def _agent(self, s: Session, side: str):
         if side == "seller":
-            sc, memory = s.scenario, self.memory
+            sc = s.scenario
+            memory = self.memory if s.seller_id is None else None  # the memory is the main selling company's own history, private to it
             brief = (lambda: memory.seller_briefing(sc.customer_name, sc.product_name, sc.qty)) if memory else None
             return humanlike.make_agent("seller", sc, self.seller_index, llm=self.seller_llm, brain=self.brain, briefing=brief,
                                         max_retries=self.max_retries)

@@ -156,6 +156,42 @@ def buyer_company(con, d: dict) -> dict:
     return {"customer_id": cid, **_text(d, BUYER_COMPANY_FIELDS)}
 
 
+# ------------------------------------------------------------------------------------------------ the other selling companies
+
+def seller_names(con) -> dict:
+    """Each selling company's short name, by its row in the sellers table (None: the main one), the main one first."""
+    return {None: company.SELLER["short"], **{r[0]: r[1] for r in con.execute("SELECT seller_id, short FROM sellers ORDER BY seller_id")}}
+
+
+def letterhead(con, seller_id: int | None) -> dict:
+    """A selling company's details as printed on its documents."""
+    if seller_id is None:
+        return dict(company.SELLER)
+    row = con.execute(f"SELECT {', '.join(SELLER_COMPANY_FIELDS)} FROM sellers WHERE seller_id = ?", (seller_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"There is no selling company {seller_id}.")
+    return dict(row)
+
+
+def other_seller_view(con, seller_id: int) -> dict:
+    """The Admin page's company part for a selling company other than the main one."""
+    current = letterhead(con, seller_id)
+    defaults = dict(company.OTHER_SELLERS[seller_id - 1]) if 0 < seller_id <= len(company.OTHER_SELLERS) else current
+    return {"current": current, "defaults": defaults, "own": current != defaults}
+
+
+def save_other_seller(con, seller_id: int, d: dict | None) -> None:
+    """Save the letterhead of a selling company other than the main one (None: back to the built-in one), after checking it."""
+    new = other_seller_view(con, seller_id)["defaults"] if d is None else seller_company(d)
+    others = {v.lower() for k, v in seller_names(con).items() if k != seller_id}
+    taken = con.execute("SELECT 1 FROM sellers WHERE lower(name) = lower(?) AND seller_id != ?", (new["name"], seller_id)).fetchone()
+    if taken or new["short"].lower() in others or new["name"].lower() == company.SELLER["name"].lower():
+        raise ValueError("Another selling company already has that name.")
+    con.execute(f"UPDATE sellers SET {', '.join(f'{k} = ?' for k in SELLER_COMPANY_FIELDS)} WHERE seller_id = ?",
+                [new[k] for k in SELLER_COMPANY_FIELDS] + [seller_id])
+    con.commit()
+
+
 # ------------------------------------------------------------------------------------------------ saving
 
 def save_company(con, side: str, d: dict | None) -> None:

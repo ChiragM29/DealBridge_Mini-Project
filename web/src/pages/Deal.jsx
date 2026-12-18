@@ -80,7 +80,7 @@ export default function Deal() {
         <div>
           <Link to="/app/deals" className="inline-flex items-center gap-1 text-sm text-ink-mute hover:text-ink"><ArrowLeft className="h-4 w-4" /> Deals</Link>
           <motion.h1 layoutId={`deal-${deal.id}`} className="mt-1 text-3xl font-semibold md:text-4xl">{deal.qty} × {deal.product}</motion.h1>
-          <p className="mt-1 text-ink-soft">Deal {deal.id} · {deal.customer} · list {short(deal.list_value)} · you are on the {deal.side} side</p>
+          <p className="mt-1 text-ink-soft">Deal {deal.id} · {deal.customer} buys from {deal.seller} · list {short(deal.list_value)} · you are on the {deal.side} side</p>
         </div>
         <div className="flex items-center gap-2"><Badge tone={LANE[deal.lane]?.tone}>{LANE[deal.lane]?.title}</Badge><Badge tone="mute">{deal.status_text}</Badge></div>
       </div>

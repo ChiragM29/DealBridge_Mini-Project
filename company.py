@@ -26,6 +26,18 @@ FICTION_NOTE = ("Fictional company created for the DealBridge academic project (
                 "numbers marked (sample) only show the format.")
 
 
+# The other four selling companies, as made up as the first. They sell the same products under the same selling rules; each has its own
+# letterhead, people and deals (the sellers table keeps them, and each one's administrator may change its letterhead).
+OTHER_SELLERS = tuple(
+    {"name": f"{short} Pvt. Ltd.", "short": short, "line": line, "address": f"{address}, Karnataka (fictional address)",
+     "gstin": f"29AABC{letter}1234X1Z5 (sample)", "cin": f"U72900KA{year}PTC000000 (sample)", "phone": "+91 80 4000 0000 (sample)",
+     "email": f"sales@{domain}.example", "bank": f"Sample Bank, {branch} branch, account 000000000000, IFSC SMPL0000000 (samples)"}
+    for short, line, address, letter, year, domain, branch in (
+        ("Hoysala Computers", "Computer and laptop distributor", "12 Sample Market Road, Hassan 573201", "H", 2012, "hoysala-computers", "Hassan"),
+        ("Konkan Networks", "Networking and IT hardware supplier", "3 Sample Port Road, Mangaluru 575001", "K", 2014, "konkan-networks", "Mangaluru"),
+        ("Malabar Digital", "Office technology supplier", "8 Sample Hill Road, Madikeri 571201", "M", 2018, "malabar-digital", "Madikeri"),
+        ("Chalukya Business Systems", "Business IT supplier", "21 Sample Fort Road, Bagalkot 587101", "C", 2010, "chalukya-business", "Bagalkot")))
+
 DEFAULT_SELLER = dict(SELLER)  # the built-in letterhead; the Admin page can put a company's own in force (use_seller)
 DEFAULT_HSN = dict(HSN)
 BUYER: dict = {}  # the buying company's own details for its documents, from the Admin page (use_buyer); empty: none given
@@ -50,9 +62,9 @@ def use_hsn(codes: dict | None) -> None:
     HSN.update({**DEFAULT_HSN, **(codes or {})})
 
 
-def fiction_note() -> str:
-    """The note printed on documents while the built-in fictional company is in use; empty once a company has its own name."""
-    return FICTION_NOTE if SELLER["name"] == DEFAULT_SELLER["name"] else ""
+def fiction_note(seller: dict | None = None) -> str:
+    """The note printed on documents while a built-in fictional company is in use; empty once a company has its own name."""
+    return FICTION_NOTE if (seller or SELLER)["name"] in {DEFAULT_SELLER["name"], *(s["name"] for s in OTHER_SELLERS)} else ""
 
 
 def buyer_address(city: str, name: str = "") -> str:

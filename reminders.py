@@ -72,10 +72,10 @@ def message(kind: str, deal_id: int, customer: str, risk: str, balance: float, d
 
 # -------------------------------------------------------------------------------------------- making reminders
 
-def pending(con, as_of: date | None = None):
-    """Won deals still waiting for their balance, with the customer's risk level (a DataFrame, most overdue first)."""
+def pending(con, as_of: date | None = None, seller_id=None):
+    """One selling company's (None: the main one's) won deals still waiting for their balance, with the customer's risk level (a DataFrame, most overdue first)."""
     as_of = as_of or today(con)
-    p = dashboard._pending(dashboard._deals(con), as_of)
+    p = dashboard._pending(dashboard._deals(con, seller_id), as_of)
     risk = {r["customer"]: r["risk_level"] for r in con.execute("SELECT name AS customer, risk_level FROM customers")}
     p["risk"] = p["customer"].map(risk)
     return p.sort_values(["due", "deal_id"]).reset_index(drop=True)
@@ -86,7 +86,7 @@ def sync(con, as_of: date | None = None) -> list[dict]:
 
     Safe to run as often as you like: a reminder is made once, and a firmer one only replaces an earlier one when its day has come."""
     as_of = as_of or today(con)
-    p = pending(con, as_of)
+    p = pending(con, as_of, dashboard.ALL)  # made for every selling company; each one is shown only its own (open_reminders)
     created = []
     for row in p.itertuples():
         due = row.due.date()
@@ -108,12 +108,13 @@ def sync(con, as_of: date | None = None) -> list[dict]:
     return created
 
 
-def open_reminders(con, as_of: date | None = None) -> list[dict]:
-    """The reminders that are open and whose day has come, most overdue first."""
+def open_reminders(con, as_of: date | None = None, seller_id: int | None = None) -> list[dict]:
+    """One selling company's (None: the main one's) reminders that are open and whose day has come, most overdue first."""
     as_of = as_of or today(con)
     rows = con.execute("SELECT r.reminder_id, r.deal_id, r.kind, r.message, r.due_at, c.name AS customer "
                        "FROM reminders r JOIN deals d ON d.deal_id = r.deal_id JOIN customers c ON c.customer_id = d.customer_id "
-                       "WHERE r.done = 0 AND r.due_at <= ? ORDER BY r.due_at, r.reminder_id", (as_of.isoformat(),)).fetchall()
+                       "WHERE r.done = 0 AND r.due_at <= ? AND d.seller_id IS ? ORDER BY r.due_at, r.reminder_id",
+                       (as_of.isoformat(), seller_id)).fetchall()
     return [dict(r) for r in rows]
 
 

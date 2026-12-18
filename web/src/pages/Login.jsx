@@ -1,4 +1,4 @@
-// Log in with your company's login (the seller, or one of the five buying companies: one username for the whole company, which then
+// Log in with your company's login (one of the five selling or the five buying companies: one username for the whole company, which then
 // switches between its roles on the top bar), or with the username and password the company's administrator gave you. In practice mode only (python serve_web.py --demo,
 // for rehearsing a presentation) the twelve starting accounts can also log in with one click.
 import { motion } from "framer-motion";
@@ -44,12 +44,15 @@ export default function Login() {
   const [retry, setRetry] = useState(false); // the last try had a wrong password
   const [caps, setCaps] = useState(false);
   const [numOff, setNumOff] = useState(false);
-  const [side, setSide] = useState(null); // which side's company login was picked: "buyer" shows the five buying companies
+  const [side, setSide] = useState(null); // which side's company login was picked: its companies are then listed
   const passwordBox = useRef(null);
   const buyers = health?.companies?.buyers?.length ? health.companies.buyers : [{ username: "buyer", name: companyName(health, "buyer") }];
+  const sellers = health?.companies?.sellers?.length ? health.companies.sellers : [{ username: "seller", name: companyName(health, "seller") }];
+  const firms = { buyer: buyers, seller: sellers };
+  const FIRMS_WORD = { buyer: "buying companies", seller: "selling companies" };
   const pick = (username) => { setForm((f) => ({ ...f, username })); setError(""); passwordBox.current?.focus(); };
   const typed = form.username.trim().toLowerCase();
-  const shownSide = side || (typed === "seller" ? "seller" : buyers.some((b) => b.username === typed) ? "buyer" : null);
+  const shownSide = side || (sellers.some((b) => b.username === typed) ? "seller" : buyers.some((b) => b.username === typed) ? "buyer" : null);
 
   useEffect(() => { api("/api/demo-users").then(setPeople).catch(() => setPeople([])); }, []);
   const enter = (u) => { setUser(u); navigate(u.must_change ? "/app/account" : "/app"); };
@@ -99,7 +102,7 @@ export default function Login() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
             <h1 className="text-4xl font-semibold">Log in to DealBridge</h1>
-            <p className="mt-2 text-ink-soft">For {companyName(health, "seller")} and {buyers.length > 1 ? `its ${buyers.length} buying companies` : companyName(health, "buyer").replace(/^The b/, "the b")}. Pick your company, or use the username and password your company's administrator gave you.</p>
+            <p className="mt-2 text-ink-soft">For {sellers.length > 1 ? `${sellers.length} selling companies` : companyName(health, "seller")} and {buyers.length > 1 ? `${buyers.length} buying companies` : companyName(health, "buyer").replace(/^The b/, "the b")}. Pick your company, or use the username and password your company's administrator gave you.</p>
             <form onSubmit={submit} className="card mt-6 grid gap-4 p-6">
               <div>
                 <div className="label">Log in for</div>
@@ -108,17 +111,17 @@ export default function Login() {
                     const on = shownSide === s;
                     return (
                       <button type="button" key={s} aria-pressed={on}
-                        onClick={() => { setSide(s); if (s === "seller") pick("seller"); else if (buyers.length === 1) pick(buyers[0].username); else if (!buyers.some((b) => b.username === typed)) { setForm((f) => ({ ...f, username: "" })); setError(""); } }}
+                        onClick={() => { setSide(s); if (firms[s].length === 1) pick(firms[s][0].username); else if (!firms[s].some((b) => b.username === typed)) { setForm((f) => ({ ...f, username: "" })); setError(""); } }}
                         className={`rounded-lg px-3 py-2 text-left transition ${on ? "bg-white shadow-sm ring-1 ring-pine-200" : "hover:bg-white/60"}`}>
                         <div className={`text-sm font-semibold ${on ? "text-pine-800" : "text-ink-soft"}`}>{SIDE_WORD[s]}</div>
-                        <div className="truncate text-xs text-ink-mute">{s === "seller" ? companyName(health, "seller") : buyers.length > 1 ? `${buyers.length} buying companies` : buyers[0].name}</div>
+                        <div className="truncate text-xs text-ink-mute">{firms[s].length > 1 ? `${firms[s].length} ${FIRMS_WORD[s]}` : firms[s][0].name}</div>
                       </button>
                     );
                   })}
                 </div>
-                {shownSide === "buyer" && buyers.length > 1 && (
-                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2" role="group" aria-label="Your buying company">
-                    {buyers.map((b) => {
+                {shownSide && firms[shownSide].length > 1 && (
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2" role="group" aria-label={shownSide === "buyer" ? "Your buying company" : "Your selling company"}>
+                    {firms[shownSide].map((b) => {
                       const on = typed === b.username;
                       return (
                         <button type="button" key={b.username} aria-pressed={on} onClick={() => pick(b.username)}
@@ -160,8 +163,8 @@ export default function Login() {
             {SIDES.map((c) => (
               <div key={c.side} className="card p-5">
                 <div className="label">{c.side === "seller" ? "Sells" : "Buys"}</div>
-                <h2 className="mt-1 text-xl font-semibold">{c.side === "buyer" && buyers.length > 1 ? `${buyers.length} buying companies` : companyName(health, c.side)}</h2>
-                {c.side === "buyer" && buyers.length > 1 && <p className="text-sm text-ink-soft">{buyers.map((b) => b.name).join(", ")}. Each sees only its own purchases.</p>}
+                <h2 className="mt-1 text-xl font-semibold">{firms[c.side].length > 1 ? `${firms[c.side].length} ${FIRMS_WORD[c.side]}` : companyName(health, c.side)}</h2>
+                {firms[c.side].length > 1 && <p className="text-sm text-ink-soft">{firms[c.side].map((b) => b.name).join(", ")}. Each sees only its own {c.side === "buyer" ? "purchases" : "sales"}.</p>}
                 <p className="text-sm text-ink-mute">{c.sub}</p>
                 <ol className="mt-3 grid gap-1.5 text-sm">
                   {roleList(c.side).map(([role, r]) => (

@@ -11,8 +11,9 @@ GROQ_API_KEY. Hugging Face then builds the image (about 10 minutes the first tim
 
 What is uploaded: the server and the code it runs (the .py files, ml/), the data it needs (data/, without the large real documents),
 the built website (web/dist, rebuilt first if web/src changed), the recorded demo replies (runs/demo_replies.jsonl) and, from
-deploy/huggingface, the Dockerfile, the server's requirements, prepare_space.py and the Space's README. Never uploaded: .env (the
-keys), demo_users.txt (the passwords), the database, the tests, the virtual environment, web/src and node_modules.
+deploy/huggingface, the Dockerfile, the server's requirements and their pinned versions (constraints.txt), prepare_space.py and the
+Space's README. Never uploaded: .env (the keys), demo_users.txt (the passwords), the database, the tests, the virtual environment,
+web/src and node_modules.
 """
 import argparse
 import shutil
@@ -44,8 +45,8 @@ def space_files() -> dict[str, Path]:
             files[rel] = p
     files |= {p.relative_to(HERE).as_posix(): p for p in (HERE / "web" / "dist").rglob("*") if p.is_file()}
     files["runs/demo_replies.jsonl"] = HERE / "runs" / "demo_replies.jsonl"
-    for name in ("Dockerfile", "requirements.txt", "prepare_space.py", "README.md"):
-        files[name] = DEPLOY / name  # these four replace the laptop's own requirements.txt and README.md in the Space
+    for name in ("Dockerfile", "requirements.txt", "constraints.txt", "prepare_space.py", "README.md"):
+        files[name] = DEPLOY / name  # these replace the laptop's own requirements.txt and README.md in the Space
     bad = [k for k in files if Path(k).name in NEVER or k.endswith((".db", ".db-wal", ".db-shm"))]
     if bad:
         raise SystemExit(f"refusing to upload private files: {bad}")

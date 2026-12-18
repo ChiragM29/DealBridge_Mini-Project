@@ -9,6 +9,7 @@ How the words are defined:
                   already received, so only the balance (value x (1 - advance)) is pending
   overdue         pending, and its due date (created + payment days) is before the "as of" date
 
+With several selling companies each one sees only its own deals: seller_id is its row in the sellers table, None the main one.
 This is the seller's own history, with its margins, so the page is for the Sales Manager only (see auth.ROLE_PAGES).
 """
 from datetime import date
@@ -27,12 +28,16 @@ def money(amount: float) -> str:
     return f"Rs {amount:,.0f}"
 
 
-def _deals(con) -> pd.DataFrame:
+ALL = "all"  # every selling company's deals (only for making the payment reminders)
+
+
+def _deals(con, seller_id=None) -> pd.DataFrame:
+    where, args = ("", ()) if seller_id == ALL else ("WHERE d.seller_id IS ? ", (seller_id,))
     return pd.read_sql_query(
         f"SELECT d.deal_id, c.name AS customer, p.name AS product, d.created, d.payment_days, d.advance_percent, "
         f"d.margin_percent, d.status, d.days_late, {REVENUE} AS revenue "
         "FROM deals d JOIN customers c ON c.customer_id = d.customer_id JOIN products p ON p.product_id = d.product_id "
-        "ORDER BY d.deal_id", con)
+        f"{where}ORDER BY d.deal_id", con, params=args)
 
 
 def _pending(deals: pd.DataFrame, as_of: date) -> pd.DataFrame:
@@ -44,10 +49,10 @@ def _pending(deals: pd.DataFrame, as_of: date) -> pd.DataFrame:
     return p
 
 
-def kpis(con, as_of: date | None = None) -> dict:
+def kpis(con, as_of: date | None = None, seller_id=None) -> dict:
     """The headline numbers. Rates and averages are None when there is nothing to average."""
     as_of = as_of or date.today()
-    d = _deals(con)
+    d = _deals(con, seller_id)
     won, lost = d[d["status"] == "won"], d[d["status"] == "lost"]
     pending = _pending(d, as_of)
     overdue = pending[pending["days_overdue"] > 0]
@@ -67,9 +72,9 @@ def kpis(con, as_of: date | None = None) -> dict:
     }
 
 
-def monthly_outcomes(con) -> pd.DataFrame:
+def monthly_outcomes(con, seller_id=None) -> pd.DataFrame:
     """Deals won and lost in each month (by the month the deal was created), oldest first."""
-    d = _deals(con)
+    d = _deals(con, seller_id)
     d = d[d["status"].isin(["won", "lost"])]
     counts = d.groupby([d["created"].str[:7], "status"]).size().unstack(fill_value=0)
     counts = counts.reindex(columns=["won", "lost"], fill_value=0)
@@ -77,9 +82,9 @@ def monthly_outcomes(con) -> pd.DataFrame:
     return counts.sort_index()
 
 
-def pending_payments(con, as_of: date | None = None) -> pd.DataFrame:
+def pending_payments(con, as_of: date | None = None, seller_id=None) -> pd.DataFrame:
     """Won deals still waiting for their balance, the most overdue first."""
-    p = _pending(_deals(con), as_of or date.today()).sort_values(["due", "deal_id"])
+    p = _pending(_deals(con, seller_id), as_of or date.today()).sort_values(["due", "deal_id"])
     return pd.DataFrame({"Deal": p["deal_id"], "Customer": p["customer"], "Product": p["product"],
                          "Balance (Rs)": p["balance"].round(0), "Due date": p["due"].dt.date,
                          "Days overdue": p["days_overdue"]}).reset_index(drop=True)

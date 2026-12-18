@@ -1,7 +1,7 @@
 """The company logins: one username and password for each company, which works in any of that company's six roles and switches
-between them on the top bar. One selling company (seller) and five buying companies (buyer is Deccan Tech; bharat, ganga, mysore,
-vijaya), each a customer of the seller. A buying company sees only its own requisitions, deals, tasks, audit lines and people; the
-seller sees every buyer's deals. A person's own login keeps its one role, and no login works in the other side's roles."""
+between them on the top bar. Five buying companies (buyer is Deccan Tech; bharat, ganga, mysore, vijaya) and five selling ones
+(seller is Sahyadri Systems; the others are in test_selling_companies.py). A buying company sees only its own requisitions, deals,
+tasks, audit lines and people; the seller sees the deals of every buyer that asked it. A person's own login keeps its one role, and no login works in the other side's roles."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -66,7 +66,7 @@ def raise_and_order(c, qty=2):
     return rid, r.json()["id"]
 
 
-def test_one_seller_and_five_buying_companies_each_with_one_login(client, web):  # noqa: F811
+def test_the_main_seller_and_five_buying_companies_each_with_one_login(client, web):  # noqa: F811
     db_path, tmp = web
     con = db.connect(db_path)
     try:

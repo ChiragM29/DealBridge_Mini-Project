@@ -6,6 +6,7 @@ import os
 import time
 
 os.environ.setdefault("DEALBRIDGE_WORKFLOW", "1")
+os.environ.setdefault("DEALBRIDGE_HANDSHAKE", "1")
 t0 = time.time()
 import api  # noqa: E402
 

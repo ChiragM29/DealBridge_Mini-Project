@@ -15,6 +15,7 @@ const KIND = {
   fulfil: { icon: FileCheck2, tone: "pine", label: "Order step" },
   requisition: { icon: ClipboardList, tone: "gold", label: "Requisition" },
   order: { icon: Handshake, tone: "go", label: "Ready to order" },
+  accept: { icon: Handshake, tone: "gold", label: "Purchase request" },
 };
 
 function Task({ t, done }) {
@@ -56,6 +57,13 @@ function Task({ t, done }) {
               <Button variant="danger" onClick={() => run("no", () => api(`/api/requisitions/${t.requisition_id}/decide`, { method: "POST", body: { approve: false, note } }), "Requisition rejected.")} loading={busy === "no"}><XCircle className="h-4 w-4" /> Reject</Button>
             </>}
             {t.kind === "fulfil" && <Button onClick={() => run("do", () => api(`/api/deals/${t.deal_id}/fulfil`, { method: "POST", body: { step: t.step, note } }), "Done.")} loading={busy === "do"}><CheckCircle2 className="h-4 w-4" /> {ACTION[t.step]}</Button>}
+          </div>
+        )}
+        {t.kind === "accept" && (
+          <div className="mt-4 flex flex-col gap-2 md:flex-row">
+            <input className="input flex-1" placeholder="A note with your answer (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <Button onClick={() => run("yes", () => api(`/api/deals/${t.deal_id}/respond`, { method: "POST", body: { accept: true, note } }), "Accepted.")} loading={busy === "yes"}><CheckCircle2 className="h-4 w-4" /> Accept</Button>
+            <Button variant="danger" onClick={() => run("no", () => api(`/api/deals/${t.deal_id}/respond`, { method: "POST", body: { accept: false, note } }), "Declined.")} loading={busy === "no"}><XCircle className="h-4 w-4" /> Decline</Button>
           </div>
         )}
         {t.kind === "order" && <div className="mt-4"><Button onClick={() => navigate(`/app/deals?new=1&req=${t.requisition_id}`)}><Handshake className="h-4 w-4" /> Send the purchase request</Button></div>}

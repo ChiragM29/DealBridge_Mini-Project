@@ -1,4 +1,5 @@
-# DealBridge on Hugging Face Spaces (a Docker Space on the free "CPU basic" machine).
+# DealBridge on Hugging Face Spaces (a Docker Space; Hugging Face now asks for PRO to create one) or on any server that runs a
+# Docker image, such as Azure Container Apps (1 vCPU and 2 GB of memory are enough: the site peaks near 1 GB while reading quotations).
 # Hugging Face builds this from the files that deploy_hf.py uploads. The same image can be tried on a laptop with Docker:
 #   python deploy_hf.py --folder space_build        writes the Space's files into space_build
 #   docker build -t dealbridge space_build
@@ -15,12 +16,14 @@ USER user
 ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH PYTHONUNBUFFERED=1 PYTHONUTF8=1 PIP_NO_CACHE_DIR=1
 WORKDIR /home/user/app
 
-COPY --chown=user requirements.txt .
-RUN pip install --user --timeout 120 --retries 10 -r requirements.txt
+COPY --chown=user requirements.txt constraints.txt ./
+RUN pip install --user --timeout 120 --retries 10 -r requirements.txt -c constraints.txt
 
 COPY --chown=user . .
-# on the internet: listen on the Space's port, mark the login cookie for HTTPS, keep the companies' paperwork on
-ENV HOST=0.0.0.0 PORT=7860 DEALBRIDGE_PUBLIC=1 DEALBRIDGE_WORKFLOW=1
+# on the internet: listen on the Space's port, mark the login cookie for HTTPS, keep the companies' paperwork on. A server has no
+# local model (Ollama) to fall back on, so LLM_FALLBACK is empty: when Groq's daily limit is spent, the AIs go on at once in plain
+# sentences instead of waiting minutes for a model that is not there.
+ENV HOST=0.0.0.0 PORT=7860 DEALBRIDGE_PUBLIC=1 DEALBRIDGE_WORKFLOW=1 LLM_FALLBACK=""
 # make the demo database, the handbooks' search index (and fetch its sentence model) and try the models now, so the first visitor
 # does not wait and a broken package shows in the build log instead of on the website
 RUN python prepare_space.py

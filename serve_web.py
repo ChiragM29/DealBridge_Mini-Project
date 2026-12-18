@@ -45,6 +45,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE))
     os.environ.setdefault("LLM_USAGE_FILE", "runs/llm_usage.json")  # today's calls and tokens
     os.environ.setdefault("DEALBRIDGE_WORKFLOW", "1")  # the companies' paperwork: sign-offs by authority, orders, invoice, payment
+    os.environ.setdefault("DEALBRIDGE_HANDSHAKE", "1")  # the seller accepts each purchase request and the buyer confirms it before the AIs talk
     for key, value in (PRACTICE_SETTINGS if "--demo" in sys.argv else REAL_SETTINGS).items():
         os.environ.setdefault(key, value)  # a value already set (for example in the shell) wins
     print("DealBridge:", "practice mode (one-click logins, reused AI replies)" if "--demo" in sys.argv else "the real system")

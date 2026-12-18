@@ -93,7 +93,7 @@ export default function Close({ deal, onDeal }) {
             <Badge tone="go">{deal.status_text}</Badge>
           </div>
           <h2 className="mt-3 text-3xl font-semibold">{deal.qty} × {deal.product}</h2>
-          <p className="text-sm text-ink-mute">{deal.customer} · deal {deal.id}</p>
+          <p className="text-sm text-ink-mute">{deal.customer} and {deal.seller} · deal {deal.id}</p>
           <div className="mt-5 text-sm">
             <Line k={`List price (${deal.qty} × ${rupees(deal.list_price)})`} v={rupees(deal.list_value)} />
             <Line k={`Discount ${+o.discount_percent}%`} v={`− ${rupees(deal.list_value - price)}`} sub />

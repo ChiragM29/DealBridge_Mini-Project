@@ -73,12 +73,12 @@ def link_chat(con, chat_id: int, code: str, now: float | None = None, throttle: 
                 (chat_id, row["user_id"]))
     con.commit()
     u = con.execute("SELECT * FROM users WHERE user_id = ?", (row["user_id"],)).fetchone()
-    return auth.User(u["user_id"], u["username"], u["full_name"], u["role"])
+    return auth.user_from_row(u)  # with their company, so the phone shows only that company's deals
 
 
 def linked_user(con, chat_id: int) -> auth.User | None:
     u = con.execute("SELECT u.* FROM telegram_links t JOIN users u ON u.user_id = t.user_id WHERE t.chat_id = ?", (chat_id,)).fetchone()
-    return auth.User(u["user_id"], u["username"], u["full_name"], u["role"]) if u else None
+    return auth.user_from_row(u) if u else None
 
 
 def unlink(con, chat_id: int) -> bool:
@@ -90,7 +90,7 @@ def unlink(con, chat_id: int) -> bool:
 def linked_chats(con, side: str | None = None) -> list[tuple[int, auth.User]]:
     """Every linked chat with its user, optionally only those of one side (seller or buyer)."""
     rows = con.execute("SELECT t.chat_id, u.* FROM telegram_links t JOIN users u ON u.user_id = t.user_id ORDER BY t.chat_id").fetchall()
-    out = [(r["chat_id"], auth.User(r["user_id"], r["username"], r["full_name"], r["role"])) for r in rows]
+    out = [(r["chat_id"], auth.user_from_row(r)) for r in rows]
     return [(c, u) for c, u in out if side is None or auth.ROLE_SIDE[u.role] == side]
 
 
@@ -228,8 +228,10 @@ def check(con, user: auth.User, text: str, insights=None) -> str:
 def _answer(con, user: auth.User, p: dict, insights) -> str:
     prod, cust = p["product"], p["customer"]
     qty, d, a, n = p["qty"], p["discount"], p["advance"], p["days"]
-    insights = insights() if callable(insights) else insights
     side = auth.ROLE_SIDE[user.role]
+    if side == "seller" and user.seller_id is not None:
+        insights = None  # the models learned from the main selling company's own history, which is private to it
+    insights = insights() if callable(insights) else insights
     note = ("Assumed: " + ", ".join(p["assumed"]) + ".") if p["assumed"] else ""
     if side == "seller":
         risk = cust["risk_level"] if cust else "medium"
@@ -274,7 +276,7 @@ def reminders_text(con, user: auth.User) -> str:
     if auth.ROLE_SIDE[user.role] != "seller":
         return "Payment reminders are for the seller side."
     reminders.sync(con)
-    open_ = reminders.open_reminders(con)
+    open_ = reminders.open_reminders(con, seller_id=user.seller_id)
     return "Open reminders:\n" + "\n".join(f"- {r['message']}" for r in open_) if open_ else "No payment reminders are open."
 
 
@@ -305,7 +307,7 @@ def handle(db_path: str, chat_id: int, text: str, insights=None, now: float | No
             return "Unlinked. This chat will get nothing more until it is linked again."
         if cmd == "/digest":
             reminders.sync(con)
-            return digest.to_text(digest.build(db_path, user.role, company_id=auth.company_of(con, user)), user.full_name)
+            return digest.to_text(digest.build(db_path, user.role, company_id=auth.company_of(con, user), seller_id=user.seller_id), user.full_name)
         if cmd == "/reminders":
             return reminders_text(con, user)
         if cmd in ("", "/check"):

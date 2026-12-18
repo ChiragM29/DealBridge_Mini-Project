@@ -18,16 +18,16 @@ export default function Insights() {
       <motion.div variants={fadeUp}>
         <div className="label">Step 4 · Close and track</div>
         <h1 className="mt-1 text-4xl font-semibold">Insights</h1>
-        <p className="mt-1 text-ink-soft">All deals in the system: the past deals loaded at set-up plus the ones negotiated here.</p>
+        <p className="mt-1 text-ink-soft">Your company's own deals: its past ones plus the ones negotiated here.</p>
       </motion.div>
       <motion.div variants={fadeUp} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Win rate" value={k.win_rate * 100} format={(v) => `${v.toFixed(0)}%`} icon={CheckCircle2} tone="go" hint={`${k.won} won, ${k.lost} lost`} />
-        <Stat label="Average margin" value={k.avg_margin} format={(v) => `${v.toFixed(1)}%`} icon={Percent} hint="on won deals" />
+        <Stat label="Win rate" value={k.win_rate == null ? "–" : k.win_rate * 100} format={(v) => `${v.toFixed(0)}%`} icon={CheckCircle2} tone="go" hint={`${k.won} won, ${k.lost} lost`} />
+        <Stat label="Average margin" value={k.avg_margin ?? "–"} format={(v) => `${v.toFixed(1)}%`} icon={Percent} hint="on won deals" />
         <Stat label="Revenue won" value={k.revenue_won} format={(v) => short(v)} icon={IndianRupee} tone="gold" />
         <Stat label="Still to collect" value={k.pending_amount} format={(v) => short(v)} icon={Wallet} tone="warn" hint={`${k.pending_count} deals · ${k.overdue_count} overdue`} />
       </motion.div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <motion.div variants={fadeUp}><Card className="p-5"><h2 className="text-xl font-semibold">Deals won and lost each month</h2><p className="mb-3 text-xs text-ink-mute">Customers pay {Math.round(k.avg_days_late)} days late on average.</p><MonthlyChart monthly={d.monthly} /></Card></motion.div>
+        <motion.div variants={fadeUp}><Card className="p-5"><h2 className="text-xl font-semibold">Deals won and lost each month</h2><p className="mb-3 text-xs text-ink-mute">{k.avg_days_late == null ? "No payment has been recorded yet." : `Customers pay ${Math.round(k.avg_days_late)} days late on average.`}</p><MonthlyChart monthly={d.monthly} /></Card></motion.div>
         <motion.div variants={fadeUp}>
           <Card className="p-5">
             <h2 className="text-xl font-semibold">Cash expected, week by week</h2>
@@ -61,6 +61,7 @@ export default function Insights() {
             <div className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-gold-600" /><h2 className="text-xl font-semibold">Deals that look unusual</h2></div>
             <p className="mt-0.5 text-xs text-ink-mute">Found by an isolation-forest model; worth a second look, not proof of a problem.</p>
             <ul className="mt-3 space-y-2">{d.unusual.slice(0, 6).map((u) => <li key={u.Deal} className="rounded-xl bg-paper px-3 py-2 text-sm"><div className="flex justify-between"><span className="font-medium">Deal {u.Deal} · {u.Customer}</span><span className="text-xs text-ink-mute">{u.Created}</span></div><div className="text-xs text-ink-soft">{u.Why}</div></li>)}</ul>
+            {!d.unusual.length && <p className="py-6 text-center text-sm text-ink-mute">{d.notes?.unusual || "None of your deals looks unusual."}</p>}
           </Card>
         </motion.div>
       </div>

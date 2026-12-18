@@ -4,6 +4,9 @@ This is the glue between the database and the models. The models learn from the 
 that were made before the app existed. Deals negotiated in the app are left out of training: a deal that is still being
 negotiated has no outcome, and a finished one is not yet a record of what a customer accepted.
 
+Each selling company has its own: the models of one never learn from, or speak about, another company's deals. A company without enough
+history of its own gets a plain note instead of advice.
+
 The answers are advice. The rule checker still decides what is allowed, and nothing here changes what the agents may offer.
 They come from the seller's private data (customer payment history, margins), so only seller-side pages may show them.
 """
@@ -28,8 +31,8 @@ RANK = {"low": 0, "medium": 1, "high": 2}
 class Insights:
     """Models trained once from a database file; answers about one customer, one offer or the cash outlook."""
 
-    def __init__(self, db_path: str):
-        self.db_path = db_path
+    def __init__(self, db_path: str, seller_id: int | None = None):
+        self.db_path, self.seller_id = db_path, seller_id  # seller_id: the selling company (None: the main one)
         customers, deals, negotiated = self._load()
         self.customers = customers
         history = deals[~deals["deal_id"].isin(negotiated)].reset_index(drop=True)
@@ -62,7 +65,7 @@ class Insights:
         con = db.connect(self.db_path)
         try:
             customers = pd.read_sql_query("SELECT * FROM customers", con)
-            deals = pd.read_sql_query("SELECT * FROM deals", con)
+            deals = pd.read_sql_query("SELECT * FROM deals WHERE seller_id IS ?", con, params=(self.seller_id,)).drop(columns="seller_id")
             negotiated = {r[0] for r in con.execute("SELECT deal_id FROM negotiations")}
         finally:
             con.close()

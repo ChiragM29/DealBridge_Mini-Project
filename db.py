@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS vendors (
     years_trading        INTEGER
 );
 
+-- the other selling companies (the main one's letterhead is in company.py and settings); first filled from company.OTHER_SELLERS
+CREATE TABLE IF NOT EXISTS sellers (
+    seller_id INTEGER PRIMARY KEY,
+    name      TEXT NOT NULL UNIQUE,
+    short     TEXT NOT NULL,
+    line      TEXT NOT NULL DEFAULT '',
+    address   TEXT NOT NULL DEFAULT '',
+    gstin     TEXT NOT NULL DEFAULT '',
+    cin       TEXT NOT NULL DEFAULT '',
+    phone     TEXT NOT NULL DEFAULT '',
+    email     TEXT NOT NULL DEFAULT '',
+    bank      TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS deals (
     deal_id          INTEGER PRIMARY KEY,
     customer_id      INTEGER NOT NULL REFERENCES customers (customer_id),
@@ -57,7 +71,8 @@ CREATE TABLE IF NOT EXISTS deals (
     freebies_cost    REAL NOT NULL DEFAULT 0,
     margin_percent   REAL,
     status           TEXT NOT NULL CHECK (status IN ('open', 'negotiating', 'won', 'lost')),
-    days_late        REAL
+    days_late        REAL,
+    seller_id        INTEGER  -- the selling company (NULL: the main one)
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -91,7 +106,8 @@ CREATE TABLE IF NOT EXISTS users (
     active        INTEGER NOT NULL DEFAULT 1,  -- 0: switched off by an administrator, cannot log in
     must_change   INTEGER NOT NULL DEFAULT 0,  -- 1: a temporary password, to be changed at the next login
     all_roles     INTEGER NOT NULL DEFAULT 0,  -- 1: a company login, which may work in every role of its own company
-    company_id    INTEGER                      -- buying side: the customer record that is this person's company (NULL: the main one)
+    company_id    INTEGER,                     -- buying side: the customer record that is this person's company (NULL: the main one)
+    seller_id     INTEGER                      -- selling side: the selling company this person works for (NULL: the main one)
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (
@@ -134,7 +150,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     actor   TEXT NOT NULL DEFAULT '',
     deal_id INTEGER,
     detail  TEXT,
-    company_id INTEGER  -- a buying company's own event (its people's steps), shown only to that company's buying staff
+    company_id INTEGER,  -- a buying company's own event (its people's steps), shown only to that company's buying staff
+    seller_id  INTEGER   -- a selling company's own event (NULL: the main one's, or nobody's)
 );
 
 -- the classmate survey (survey.py): answers only, no names or contact details
@@ -208,6 +225,9 @@ NEW_COLUMNS = (  # added to a database made before the Admin page (ALTER TABLE k
     ("users", "all_roles", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "company_id", "INTEGER"),
     ("audit_log", "company_id", "INTEGER"),
+    ("users", "seller_id", "INTEGER"),
+    ("deals", "seller_id", "INTEGER"),
+    ("audit_log", "seller_id", "INTEGER"),
     ("products", "hsn", "TEXT NOT NULL DEFAULT ''"),
 )
 FIRST_ADMINS = ("director", "finance_head")  # each company's top person runs its set-up until they name others
@@ -231,6 +251,15 @@ def load_vendors(con: sqlite3.Connection, data_dir: str = "data") -> int:
         con.execute("INSERT INTO settings (key, value) VALUES ('vendors_loaded', '1')")
         con.commit()
     return con.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]
+
+
+def load_sellers(con: sqlite3.Connection, rows) -> int:
+    """Put the other selling companies (company.OTHER_SELLERS) in the database once; their own administrators may change them later."""
+    if con.execute("SELECT COUNT(*) FROM sellers").fetchone()[0] == 0:
+        for r in rows:
+            con.execute(f"INSERT INTO sellers ({', '.join(r)}) VALUES ({', '.join('?' * len(r))})", tuple(r.values()))
+        con.commit()
+    return con.execute("SELECT COUNT(*) FROM sellers").fetchone()[0]
 
 
 def load_hsn(con: sqlite3.Connection, codes: dict) -> None:
