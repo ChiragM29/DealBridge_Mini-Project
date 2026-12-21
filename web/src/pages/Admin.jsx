@@ -111,13 +111,13 @@ function Staff() {
                 <td className={`py-3 pr-3 ${p.active ? "" : "opacity-60"}`}>
                   <div className="flex flex-wrap gap-1.5">
                     {p.active ? <Badge tone="go">Can log in</Badge> : <Badge tone="mute">Switched off</Badge>}
-                    {p.all_roles && <Badge tone="pine">Company login: every role</Badge>}
+                    {p.all_roles && <Badge tone="pine">Company login<span className="hidden sm:inline">: every role</span></Badge>}
                     {p.is_admin && <Badge tone="gold"><ShieldCheck className="h-3 w-3" /> Administrator</Badge>}
                     {p.must_change && p.active && <Badge tone="warn">Temporary password</Badge>}
                     {p.telegram && <Badge tone="pine"><Send className="h-3 w-3" /> Telegram</Badge>}
                   </div>
                 </td>
-                <td className="py-3 text-right">
+                <td className="sticky right-0 bg-white py-3 pl-2 text-right">{/* stays in view while the table scrolls sideways on a phone */}
                   <div className="flex justify-end gap-1.5">
                     <Button size="sm" variant="ghost" onClick={() => setEditing(p)} title="Change" aria-label="Change"><Pencil className="h-3.5 w-3.5" /><span className="hidden sm:inline">Change</span></Button>
                     {!me(p) && <Button size="sm" variant="ghost" onClick={() => setResetting(p)} title="New password" aria-label="New password"><KeyRound className="h-3.5 w-3.5" /><span className="hidden sm:inline">New password</span></Button>}

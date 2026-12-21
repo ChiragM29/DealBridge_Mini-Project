@@ -12,9 +12,12 @@ Free plans have hard limits (for example 200,000 tokens per day per model on Gro
 For the live demonstration (serve_web.py switches these on):
   - LLM_REUSE=1 reuses the reply the model already gave to exactly the same request, at any temperature (file LLM_REUSE_FILE),
     so a rehearsed negotiation plays again without spending tokens or needing the internet;
-  - LLM_FALLBACK=ollama moves a call to the local model when the main provider's daily limit is spent or it cannot be reached,
+  - GROQ_MORE_MODELS lists more Groq models to use, one after another, when the one before has used up its own daily limit
+    (on Groq's free plan every model has its own: 100 requests a day each, read from this account's replies in December 2026);
+    a call that names its model, such as an experiment's, keeps that model and still stops when its limit is spent;
+  - LLM_FALLBACK=ollama moves a call to the local model when the main provider's daily limits are spent or it cannot be reached,
     and keeps using the local model for a while before trying the main provider again;
-  - LLM_USAGE_FILE keeps a count of calls and tokens per provider for today, which the website shows.
+  - LLM_USAGE_FILE keeps a count of calls and tokens per provider (and per model) for today, which the website shows.
 """
 import hashlib
 import json
@@ -44,13 +47,18 @@ PROVIDERS = {
         "key_env": "GROQ_API_KEY",
         "model_env": "GROQ_MODEL",
         "default_model": "openai/gpt-oss-120b",
-        "daily_tokens": 200_000,  # the free plan's limit for openai/gpt-oss-120b (each model has its own)
+        "more_models_env": "GROQ_MORE_MODELS",
+        # The free plan's requests a day for EACH model, from the x-ratelimit-limit-requests header of this account's replies
+        # (openai/gpt-oss-120b, openai/gpt-oss-20b and qwen/qwen3.8-27b: 100 each on 17 and 19 December 2026).
+        "daily_requests": 100,
     },
     "gemini": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "key_env": "GEMINI_API_KEY",
         "model_env": "GEMINI_MODEL",
-        "default_model": "gemini-2.0-flash",
+        # Google's model list (19 December 2026): gemini-2.0-flash was shut down on 1 June 2026, and the Flash-Lite models are
+        # the ones offered on the free tier. Never run against the real service: the team has no Gemini key.
+        "default_model": "gemini-3.5-flash-lite",
     },
     # A model running on this computer through Ollama: free, no key, no daily limit, works offline.
     "ollama": {
@@ -63,9 +71,11 @@ PROVIDERS = {
     },
 }
 
-USAGE = {"calls": 0, "cache_hits": 0, "reused": 0, "fallback_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
-LAST = {"provider": None, "reason": None}  # which provider answered the last call, and why it was not the main one
+USAGE = {"calls": 0, "cache_hits": 0, "reused": 0, "fallback_calls": 0, "next_model_calls": 0, "prompt_tokens": 0,
+         "completion_tokens": 0}
+LAST = {"provider": None, "model": None, "reason": None}  # who answered the last call, and why it was not the main provider
 _PAUSED: dict[str, tuple[float, str]] = {}  # provider -> (until, reason) after a spent daily limit or a lost connection
+_MODEL_PAUSED: dict[tuple[str, str], float] = {}  # (provider, model) -> until, after that model's own daily limit is spent
 
 
 def reset_usage() -> None:
@@ -105,6 +115,21 @@ def provider_timeout(provider: str | None = None) -> int:
 def fallback_name() -> str | None:
     name = os.getenv("LLM_FALLBACK", "").strip().lower()
     return name if name and name != provider_name() else None
+
+
+def default_model(provider: str | None = None) -> str:
+    cfg = PROVIDERS[provider or provider_name()]
+    return os.getenv(cfg["model_env"], cfg["default_model"])
+
+
+def model_chain(provider: str | None = None) -> list[str]:
+    """The models a call that names none is tried on, in order: the provider's own model, then the ones its more-models
+    setting lists (GROQ_MORE_MODELS; only the website sets it, in serve_web.py)."""
+    name = provider or provider_name()
+    env = PROVIDERS[name].get("more_models_env")
+    more = [m.strip() for m in os.getenv(env, "").split(",") if m.strip()] if env else []
+    first = default_model(name)
+    return [first] + [m for m in dict.fromkeys(more) if m != first]
 
 
 def reuse_on() -> bool:
@@ -152,7 +177,7 @@ def _cache_put(key: str, text: str, path: Path | None = None) -> None:
 
 # ----------------------------------------------------------------------- today's usage
 
-def _count_today(provider: str, tokens: int) -> None:
+def _count_today(provider: str, tokens: int, model: str | None = None) -> None:
     path = os.getenv("LLM_USAGE_FILE")
     if not path:
         return
@@ -163,9 +188,12 @@ def _count_today(provider: str, tokens: int) -> None:
         data = {}
     if data.get("date") != date.today().isoformat():
         data = {"date": date.today().isoformat()}
-    row = data.setdefault(provider, {"calls": 0, "tokens": 0})
-    row["calls"] += 1
-    row["tokens"] += tokens
+    rows = [data.setdefault(provider, {"calls": 0, "tokens": 0})]
+    if model:  # each model has its own daily limit, so its own count too
+        rows.append(data.setdefault("models", {}).setdefault(f"{provider} {model}", {"calls": 0, "tokens": 0}))
+    for row in rows:
+        row["calls"] += 1
+        row["tokens"] += tokens
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data), encoding="utf8")
 
@@ -185,12 +213,16 @@ def usage_today() -> dict:
 
 
 def status() -> dict:
-    """What the website shows about the language model: the providers, reuse, pauses and today's tokens."""
+    """What the website shows about the language model: the providers and models, reuse, pauses and today's requests."""
     now = time.time()
     main = provider_name()
+    chain = model_chain(main) if main in PROVIDERS else []
+    per_model = PROVIDERS.get(main, {}).get("daily_requests")
     return {"provider": main, "fallback": fallback_name(), "reuse": reuse_on(), "last_provider": LAST["provider"],
+            "last_model": LAST["model"], "models": chain,
             "paused": {p: reason for p, (until, reason) in _PAUSED.items() if until > now},
-            "daily_tokens": PROVIDERS.get(main, {}).get("daily_tokens"), "today": usage_today(), "usage": dict(USAGE)}
+            "spent_models": [m for (p, m), until in _MODEL_PAUSED.items() if p == main and until > now],
+            "daily_requests": per_model * len(chain) if per_model else None, "today": usage_today(), "usage": dict(USAGE)}
 
 
 # ------------------------------------------------------------------- rate limits
@@ -223,33 +255,56 @@ def ask(prompt: str, system: str = "You are a helpful assistant.", temperature: 
         json_mode: bool = False, model: str | None = None) -> str:
     """Send one prompt and return the reply text.
 
-    With LLM_FALLBACK set, a spent daily limit or a lost connection on the main provider moves the call to the fallback provider
+    A call that names no model is tried on the main provider's own model and then on each further model its more-models setting
+    lists (GROQ_MORE_MODELS, which the website sets), skipping a model whose own daily limit was found spent a moment ago.
+    With LLM_FALLBACK set, spent daily limits on all of them or a lost connection move the call to the fallback provider
     (with its own default model), which then answers for a while (QUOTA_PAUSE, OFFLINE_PAUSE) before the main one is tried again."""
     main, fallback = provider_name(), fallback_name()
+    if main not in PROVIDERS:
+        raise ValueError(f"LLM_PROVIDER must be one of {list(PROVIDERS)}, got '{main}'")
     if fallback is not None and fallback not in PROVIDERS:
         raise ValueError(f"LLM_FALLBACK must be one of {list(PROVIDERS)}, got '{fallback}'")
-    chain = [(main, model)] + ([(fallback, None)] if fallback else [])
-    if fallback and _PAUSED.get(main, (0, ""))[0] > time.time():
-        chain = chain[1:]  # the main provider failed a moment ago: go straight to the fallback
+    now = time.time()
+    names = [model] if model else model_chain(main)
+    mains = [(main, m) for m in names if len(names) == 1 or _MODEL_PAUSED.get((main, m), 0) <= now]
+    chain = mains + ([(fallback, None)] if fallback else [])
+    if fallback and _PAUSED.get(main, (0, ""))[0] > now:
+        chain = [(fallback, None)]  # the main provider failed a moment ago: go straight to the fallback
+    if not chain:  # every model's own daily limit was found spent a moment ago, and there is no fallback
+        raise QuotaExhausted(f"the daily limits of {', '.join(names)} are used up")
+    unreachable = False  # set when the main provider cannot be reached: its other models are skipped too
     for i, (provider, chosen) in enumerate(chain):
-        last = i == len(chain) - 1
+        if unreachable and provider == main:
+            continue
+        later_main = any(p == main for p, _ in chain[i + 1:])
         try:
             out = _ask_one(provider, prompt, system, temperature, json_mode, chosen)
         except QuotaExhausted:
-            if last:
+            if provider != main:
+                raise  # the fallback's own limit: nothing is left to ask
+            if len(names) > 1:
+                _MODEL_PAUSED[(main, chosen)] = time.time() + QUOTA_PAUSE
+            if later_main:
+                continue  # the next model has a daily limit of its own
+            if fallback is None:
                 raise
-            _PAUSED[provider] = (time.time() + QUOTA_PAUSE, "its daily limit is used up")
+            reason = "its daily limit is used up" if len(names) == 1 else f"the daily limits of its {len(names)} models are used up"
+            _PAUSED[main] = (time.time() + QUOTA_PAUSE, reason)
             continue
         except (APIConnectionError, APITimeoutError):
-            if last:
+            if provider != main or fallback is None:
                 raise
-            _PAUSED[provider] = (time.time() + OFFLINE_PAUSE, "it could not be reached")
+            _PAUSED[main] = (time.time() + OFFLINE_PAUSE, "it could not be reached")
+            unreachable = True
             continue
-        LAST.update(provider=provider, reason=None if provider == main else _PAUSED.get(main, (0, None))[1])
+        LAST.update(provider=provider, model=chosen or default_model(provider),
+                    reason=None if provider == main else _PAUSED.get(main, (0, None))[1])
         if provider != main:
             USAGE["fallback_calls"] += 1
+        elif chosen != names[0]:
+            USAGE["next_model_calls"] += 1
         return out
-    raise RuntimeError("no provider to ask")  # not reached: the chain always has the main provider or the fallback
+    raise RuntimeError("no provider to ask")  # not reached: every way out of the loop above returns or raises
 
 
 def _ask_one(provider: str, prompt: str, system: str, temperature: float, json_mode: bool, model: str | None) -> str:
@@ -306,7 +361,7 @@ def _ask_one(provider: str, prompt: str, system: str, temperature: float, json_m
         USAGE["prompt_tokens"] += reply.usage.prompt_tokens or 0
         USAGE["completion_tokens"] += reply.usage.completion_tokens or 0
         tokens = (reply.usage.prompt_tokens or 0) + (reply.usage.completion_tokens or 0)
-    _count_today(provider, tokens)
+    _count_today(provider, tokens, model)
     out = (reply.choices[0].message.content or "").strip()
     if cache_key:
         _cache_put(cache_key, out, cache_path)

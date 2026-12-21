@@ -5,19 +5,20 @@ Mini Project, V semester, CSE (AI and ML), Vidyavardhaka College of Engineering,
 
 ## Start here (the final product, December 2026)
 
-Two AI negotiators, Meera for a seller (Sahyadri Systems, Bengaluru) and Rohan for a buyer (Deccan Tech, Mysuru), bargain over a deal while a rule checker in plain Python decides what may be offered. Twelve people, six in each company, carry the deal from a purchase requisition through sign-offs, orders, the GST tax invoice and goods receipt to payment. The companies, people and deals are fictional.
+Two AI negotiators, Meera for a seller (Sahyadri Systems, Bengaluru) and Rohan for a buyer (Deccan Tech, Mysuru), bargain over a deal while a rule checker in plain Python decides what may be offered. Twelve people, six in each company, carry the deal from a purchase requisition through sign-offs, orders, the GST tax invoice and goods receipt to payment. There are ten companies, five buying and five selling, each with its own login; the seller accepts each purchase request and the buyer confirms it before the AIs talk. The companies, people and deals are fictional.
 
 ```powershell
 python serve_web.py          # the real system: password login, every AI reply written fresh; open http://localhost:8000
 python serve_web.py --demo   # practice mode for rehearsing: one-click logins, AI replies already written are reused at no cost
 ```
 
-- **Logins:** the twelve starting accounts use their role names: `sales`, `salesmgr`, `credit`, `legal`, `director`, `receivables` (seller) and `requester`, `procure`, `purchasemgr`, `finance`, `stores`, `payables` (buyer). Their passwords are in `demo_users.txt` (git-ignored; never show it on screen). `python reset_demo_passwords.py` sets them again.
+- **Logins:** each company logs in as itself and picks the role it is working as: buying companies `buyer` (Deccan Tech), `bharat`, `ganga`, `mysore`, `vijaya`; selling companies `seller` (Sahyadri Systems), `hoysala`, `konkan`, `malabar`, `chalukya`. The twelve people's own accounts use their role names: `sales`, `salesmgr`, `credit`, `legal`, `director`, `receivables` (seller) and `requester`, `procure`, `purchasemgr`, `finance`, `stores`, `payables` (buyer). All 22 passwords are in `demo_users.txt` (git-ignored; never show it on screen). `python reset_demo_passwords.py` sets them again.
 - **Admin page:** the Director (seller) and the Finance Head (buyer) manage their company's people, details, rules, sign-off amounts and lists, with Excel import and export.
 - **A phone on the same Wi-Fi:** `$env:HOST = "0.0.0.0"; python serve_web.py`, then open `http://<laptop IP>:8000` on the phone.
 - **Before a review:** `python clear_test_deals.py` empties the Deals board (the 500 past deals, people and passwords stay).
-- **Checks:** `pytest -q` (1,132 tests on 14 December 2026); the browser checks are in `runs/` (see the last section).
-- **Documents:** the final report, slides and viva guide are in `DealBridge FINAL DOCUMENTS`, beside this folder; `FEATURES.md` is the list every number in them is checked against.
+- **Checks:** `pytest -q` (1,165 tests on 19 December 2026); the browser checks are in `runs/` (see the last section).
+- **On the internet:** `deploy/azure/README.md` (Azure for Students: one script builds, uploads and starts the website).
+- **Documents:** the final report is in `docs/report/` (Word and PDF). On the team's laptop the report, slides and viva guide are in `DealBridge FINAL DOCUMENTS`, beside this folder. `FEATURES.md` is the list every number in them is checked against.
 
 The sections below follow the project step by step, as it was built.
 
@@ -106,7 +107,9 @@ or `ai` for "Let AI continue". Anything that breaks a rule is refused with the r
 
 ### Free-plan limits (important)
 On Groq's free plan each model has its own limit of **200,000 tokens per day** and 8,000 per minute. One agent
-turn costs about 1,000 tokens, so one model allows roughly 150 turns a day.
+turn costs about 1,000 tokens, so one model allows roughly 150 turns a day. Since December the limit that binds is
+**100 requests a day** for each model (about 4 deals of five rounds), so the website uses three models in turn
+(`GROQ_MORE_MODELS`, set by `serve_web.py`).
 - `--seller-model` and `--buyer-model` let each side use a different model (each has its own daily limit).
 - When a daily limit runs out, scripts stop and say so. They never quietly switch to the fallback.
 - `LLM_CACHE=1` in `.env` caches identical requests on disk, so repeating a run costs nothing.
@@ -466,7 +469,9 @@ On the website: a **Requisitions** page (Requester, Procurement, Purchase Manage
 
 The two fixes were general ('without limitation' is not unlimited liability; renewing 'for successive periods' is automatic renewal) and did not change any result on the made-up contracts. Foreign law, the missing cap and automatic renewal carry over to real contracts; unlimited liability does not (real contracts write it as an exception to a cap). The language-model reading has not been measured on real contracts yet. Three of the real contracts are among the Contract check samples (names starting with REAL), with their sources in `data/samples/REAL_CONTRACTS_SOURCE.md`.
 
-### The website on the internet (Hugging Face Spaces, free)
+### The website on the internet (Hugging Face Spaces)
+
+Since 17 December 2026 Hugging Face asks for its paid plan (PRO) before a new Docker Space can be made, so the team's plan is now Azure for Students: see `deploy/azure/README.md`. The steps below still work with a PRO account, and the same image runs on any server that runs Docker.
 
 1. Make a free account at huggingface.co, then an access token with **Write** permission (your picture > Settings > Access Tokens).
 2. Log in on this laptop (you paste the token yourself; it is not shown): `.\.venv\Scripts\hf.exe auth login`
@@ -512,13 +517,30 @@ On the real database (14 December): the test deals and requisitions are removed 
 
 Browser checks (they copy the database and use their own ports, never the live site or `dealbridge.db` itself; Playwright with Microsoft Edge, in `C:\dbtools\venv`):
 
-| Check | Script | Result on 14 December |
+| Check | Script | Result on 19 December |
 |---|---|---|
-| Administration | `runs/realcheck_20261209/admin_check.py` | 55 of 55 |
+| Administration | `runs/recheck_20261219/admin_check.py` (the check of 9 December, brought up to the company logins and the five sellers) | 55 of 55 |
 | Login | `runs/realcheck_20261209/login_check.py` | 9 of 9 |
-| Open tabs follow the login | `runs/realcheck_20261211/tabs_check.py` (needs a finished deal: use the backup copy) | 15 of 15 |
+| Open tabs follow the login | `runs/recheck_20261219/tabs_check.py` (needs a finished deal: it is given `runs/recheck_20261219/finished_deal.db`, a copy with one) | 15 of 15 |
 | Quotations page | `runs/realcheck_20261209/quotes_check.py` | 31 of 31 |
-| Phone layout, every page of every role at 390 and 360 pixels | `runs/phone_check_20261209/phone_check.py` | 200 page views, no problem |
+| Phone layout, every page of every role at 390 and 360 pixels | `runs/phone_check_20261209/phone_check.py` | 176 page views, no problem |
 | End-to-end, twelve roles with the live model (13 December) | `runs/realcheck_20261213/flow_check.py` | 18 of 18 |
 
-`runs/recheck_20261213/run_all.py` runs the first five in a row. To rebuild the website after a change in `web/src`, run `python build_web.py` (it calls Vite directly, because `npm run build` fails on the `&` in this folder's path).
+`runs/recheck_20261219/run_all.py` runs the first five in a row. To rebuild the website after a change in `web/src`, run `python build_web.py` (it calls Vite directly, because `npm run build` fails on the `&` in this folder's path).
+
+## Ten companies, the request handshake, GitHub and the cloud (14 to 19 December 2026)
+
+| File | What it does |
+|---|---|
+| `auth.py` | Company logins: each company logs in once and switches between its six roles ("Working as"); the people's own logins still work. Ten companies, five buying (`BUYER_COMPANIES`) and five selling (`SELLER_COMPANIES`), each seeing only its own requests, deals and documents |
+| `company.py`, `db.py` | The four other selling companies' details for their documents (the `sellers` table); Sahyadri Systems stays the main seller |
+| `session.py`, `api.py` | The request handshake (`DEALBRIDGE_HANDSHAKE=1`, set by `serve_web.py`): the seller accepts each purchase request and the buyer confirms it before the AIs talk; either side may decline |
+| `llm.py`, `serve_web.py` | Three Groq models in turn on the website (`GROQ_MORE_MODELS`), because each has its own 100 requests a day; then the local model on the laptop, or plain sentences on a server. Gemini's default is now `gemini-3.5-flash-lite` (Google shut `gemini-2.0-flash` down on 1 June 2026) |
+| `deploy/azure/` | The website on Azure for Students: `deploy_azure.ps1` builds the image, uploads it and starts the app; `set_groq_key.ps1` takes the Groq key as a hidden secret. Read `deploy/azure/README.md` first |
+| `make_a6_sheet.py` | The sheet a fluent reader ticks to check the Hindi and Kannada explanations (A6), written to `docs/a6_reader_check/` |
+
+The real database for the review (19 December): 22 logins, 500 past deals, and no test deal, message or requisition. The copy from just before the clean-up is `runs/backup_20261219_before_clear/dealbridge.db`.
+
+The project is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project. The keys (`.env`), the passwords (`demo_users.txt`), the database and `runs/` are never uploaded.
+
+Still to be done by people: fluent readers for the A6 sheet, answers to the classmate survey, and the Azure sign-in by the subscription's owner.

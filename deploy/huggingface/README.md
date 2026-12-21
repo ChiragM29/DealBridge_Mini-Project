@@ -22,8 +22,9 @@ laptops, one for each company.
 
 Please note:
 
-- All companies, people, customers and figures are made up for the demonstration. The demo logins are one click and public.
+- All companies, people, customers and figures are made up for the demonstration. Each company logs in with its own username
+  and password, which the team gives to the people testing it.
 - The free machine sleeps after 48 hours without visitors (the first visit then takes a minute or two), and every restart goes back
   to the same clean demo data: deals made here are not kept.
-- The AIs' wording comes from a free language model with a daily limit. When the limit is used up, the AIs still negotiate inside
-  the rules, in plain sentences.
+- The AIs' wording comes from Groq's free plan, which allows 100 requests a day for each model; the server uses three models in
+  turn (about 12 deals a day). When all three are used up, the AIs still negotiate inside the rules, in plain sentences.

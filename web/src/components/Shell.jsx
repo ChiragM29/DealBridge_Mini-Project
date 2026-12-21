@@ -22,15 +22,16 @@ function ModelStatus() {
   const paused = s.paused?.[s.provider];
   const practice = h.demo_mode;
   if (!practice && !paused) return null; // the real system with Groq answering: nothing to say
-  const used = s.today?.[s.provider]?.tokens || 0;
-  const limit = s.daily_tokens;
+  const used = s.today?.[s.provider]?.calls || 0; // Groq's free plan counts requests a day, for each model on its own
+  const limit = s.daily_requests;
+  const models = s.models?.length || 1;
   const share = limit ? Math.min(1, used / limit) : 0;
   const local = `the local model${s.fallback ? ` (${s.fallback})` : ""}`;
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className={`chip whitespace-nowrap border ${paused ? "border-warn/40 bg-warn/10 text-warn" : "border-gold-300 bg-gold-50 text-gold-600"}`}>
         {practice ? <><GraduationCap className="h-3.5 w-3.5" /> Practice mode</> : <><Cpu className="h-3.5 w-3.5" /> Local model speaking</>}
-        {practice && limit && <span className="hidden opacity-80 sm:inline">· Groq {Math.round(used / 1000)}k of {Math.round(limit / 1000)}k today</span>}
+        {practice && limit && <span className="hidden opacity-80 sm:inline">· Groq {used} of {limit} today</span>}
         {practice && paused && <span className="hidden sm:inline">· local model speaking</span>}
       </button>
       <AnimatePresence>
@@ -43,7 +44,7 @@ function ModelStatus() {
                   <li>For rehearsing a presentation: the starting accounts can log in with one click.</li>
                   <li>When the AIs meet a situation they have negotiated before, they use the words they wrote then ({s.usage?.reused ?? 0} replies reused since the server started).</li>
                   <li>A refused message is rewritten once at most, then the safe fallback message is sent.</li>
-                  <li>If Groq's daily limit is used up or Groq cannot be reached, {local} speaks instead.</li>
+                  <li>{models > 1 ? `When one of Groq's ${models} models has used up its own daily limit, the next one speaks; when all have, or Groq cannot be reached, ` : "If Groq's daily limit is used up or Groq cannot be reached, "}{local} speaks instead.</li>
                 </ul>
                 {paused && <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-xs text-warn">Groq is paused because {paused}: {local} is speaking, so turns are slower.</p>}
               </>
@@ -55,9 +56,9 @@ function ModelStatus() {
             )}
             {limit && (
               <div className="mt-3">
-                <div className="flex justify-between text-xs"><span className="text-ink-mute">Groq tokens used today</span><span className="font-semibold tabular-nums">{used.toLocaleString("en-IN")} of {limit.toLocaleString("en-IN")}</span></div>
+                <div className="flex justify-between text-xs"><span className="text-ink-mute">Groq requests used today</span><span className="font-semibold tabular-nums">{used.toLocaleString("en-IN")} of {limit.toLocaleString("en-IN")}</span></div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-deep"><div className={`h-full rounded-full ${share < 0.6 ? "bg-go" : share < 0.9 ? "bg-warn" : "bg-stop"}`} style={{ width: `${share * 100}%` }} /></div>
-                <p className="mt-1 text-[11px] text-ink-mute">Counted by DealBridge on this computer today; other apps using the same key are not included.</p>
+                <p className="mt-1 text-[11px] text-ink-mute">{models > 1 ? `${limit / models} a day for each of ${models} models. ` : ""}Counted by DealBridge on this computer today; other apps using the same key are not included.</p>
               </div>
             )}
           </motion.div>

@@ -49,10 +49,11 @@ def fake_provider(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_CACHE", "0")
     monkeypatch.setenv("LLM_CACHE_FILE", str(tmp_path / "cache.jsonl"))
     monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
-    for name in ("LLM_REUSE", "LLM_FALLBACK", "LLM_USAGE_FILE", "LLM_TIMEOUT", "LLM_CLIENT_RETRIES"):
+    for name in ("LLM_REUSE", "LLM_FALLBACK", "LLM_USAGE_FILE", "LLM_TIMEOUT", "LLM_CLIENT_RETRIES", "GROQ_MORE_MODELS"):
         monkeypatch.delenv(name, raising=False)  # the demo settings are off unless a test switches them on
     monkeypatch.setenv("LLM_REUSE_FILE", str(tmp_path / "reuse.jsonl"))
     monkeypatch.setattr(llm, "_PAUSED", {})
+    monkeypatch.setattr(llm, "_MODEL_PAUSED", {})
     llm.reset_usage()
     sleeps = []
     monkeypatch.setattr(llm.time, "sleep", sleeps.append)
@@ -275,7 +276,7 @@ def test_todays_tokens_are_counted_per_provider(monkeypatch, tmp_path):
     llm.ask("a")
     llm.ask("b")
     today = llm.usage_today()
-    assert today["groq"] == {"calls": 2, "tokens": 30} and llm.status()["daily_tokens"] == 200_000
+    assert today["groq"] == {"calls": 2, "tokens": 30} and llm.status()["daily_requests"] == 100
 
 
 def test_the_wait_for_a_cloud_reply_can_be_shortened(monkeypatch):
@@ -287,3 +288,88 @@ def test_the_wait_for_a_cloud_reply_can_be_shortened(monkeypatch):
     llm.ask("b")
     assert (FakeOpenAI.inits[0]["timeout"], FakeOpenAI.inits[0]["max_retries"]) == (25, 0)
     assert FakeOpenAI.inits[1]["timeout"] == 300  # the local model is slow and keeps its own wait
+
+
+# ------------------------------------------------------------------ the website's other Groq models (GROQ_MORE_MODELS)
+
+MORE = "openai/gpt-oss-20b,qwen/qwen3.8-27b"
+DAILY = "Rate limit reached for model `x` on requests per day (RPD): Limit 100, Used 100, Requested 1."
+
+
+def test_the_website_moves_to_the_next_groq_model_when_one_has_used_up_its_day(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    FakeOpenAI.outcomes = [rate_limit(DAILY), answer("from 20b"), answer("20b again")]
+    assert llm.ask("a") == "from 20b"
+    assert llm.ask("b") == "20b again"  # the spent model is not asked again for a while
+    assert [r["model"] for r in FakeOpenAI.requests] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "openai/gpt-oss-20b"]
+    assert llm.USAGE["next_model_calls"] == 2 and llm.status()["spent_models"] == ["openai/gpt-oss-120b"]
+    assert llm.status()["paused"] == {} and llm.LAST["model"] == "openai/gpt-oss-20b"  # Groq itself still answers
+
+
+def test_when_every_groq_model_has_used_up_its_day_the_local_model_speaks(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    monkeypatch.setenv("LLM_FALLBACK", "ollama")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    FakeOpenAI.outcomes = [rate_limit(DAILY), rate_limit(DAILY), rate_limit(DAILY), answer("local"), answer("local again")]
+    assert llm.ask("a") == "local"
+    assert llm.ask("b") == "local again"  # straight to the local model
+    assert [r["model"] for r in FakeOpenAI.requests] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b",
+                                                          "qwen2.5:7b-instruct", "qwen2.5:7b-instruct"]
+    assert "daily limits of its 3 models" in llm.status()["paused"]["groq"]
+
+
+def test_on_a_server_without_a_local_model_the_spent_limits_are_reported_and_not_asked_again(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    FakeOpenAI.outcomes = [rate_limit(DAILY), rate_limit(DAILY), rate_limit(DAILY)]
+    with pytest.raises(llm.QuotaExhausted):
+        llm.ask("a")
+    with pytest.raises(llm.QuotaExhausted):  # the negotiators then say their moves in plain sentences
+        llm.ask("b")
+    assert len(FakeOpenAI.requests) == 3
+
+
+def test_a_call_that_names_its_model_keeps_it_even_on_the_website(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    FakeOpenAI.outcomes = [rate_limit(DAILY)]
+    with pytest.raises(llm.QuotaExhausted):
+        llm.ask("a", model="openai/gpt-oss-120b")  # an experiment must stop, not quietly change model
+    assert [r["model"] for r in FakeOpenAI.requests] == ["openai/gpt-oss-120b"]
+
+
+def test_without_the_setting_a_spent_day_still_stops_the_call(monkeypatch):
+    FakeOpenAI.outcomes = [rate_limit(DAILY)]
+    with pytest.raises(llm.QuotaExhausted):
+        llm.ask("a")
+    assert len(FakeOpenAI.requests) == 1 and llm.model_chain() == ["openai/gpt-oss-120b"]
+
+
+def test_a_lost_connection_skips_the_other_groq_models(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    monkeypatch.setenv("LLM_FALLBACK", "ollama")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    FakeOpenAI.outcomes = [connection_lost(), answer("local")]
+    assert llm.ask("a") == "local"
+    assert [r["model"] for r in FakeOpenAI.requests] == ["openai/gpt-oss-120b", "qwen2.5:7b-instruct"]
+
+
+def test_todays_requests_are_counted_per_model_and_the_limit_covers_every_model(monkeypatch, tmp_path):
+    monkeypatch.setenv("GROQ_MORE_MODELS", MORE)
+    monkeypatch.setenv("LLM_USAGE_FILE", str(tmp_path / "usage.json"))
+    FakeOpenAI.outcomes = [answer(), rate_limit(DAILY), answer()]
+    llm.ask("a")
+    llm.ask("b")
+    today, s = llm.usage_today(), llm.status()
+    assert today["groq"] == {"calls": 2, "tokens": 30}
+    assert today["models"] == {"groq openai/gpt-oss-120b": {"calls": 1, "tokens": 15},
+                               "groq openai/gpt-oss-20b": {"calls": 1, "tokens": 15}}
+    assert s["models"] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"] and s["daily_requests"] == 300
+
+
+def test_a_model_listed_twice_is_asked_once(monkeypatch):
+    monkeypatch.setenv("GROQ_MORE_MODELS", "openai/gpt-oss-120b, openai/gpt-oss-20b,openai/gpt-oss-20b")
+    assert llm.model_chain() == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+
+def test_the_gemini_default_is_a_model_google_still_serves(monkeypatch):
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    assert llm.default_model("gemini") == "gemini-3.5-flash-lite"  # gemini-2.0-flash was shut down on 1 June 2026

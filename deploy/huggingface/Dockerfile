@@ -17,7 +17,12 @@ ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH PYTHONUNBUFFERED=1 PYTHONUT
 WORKDIR /home/user/app
 
 COPY --chown=user requirements.txt constraints.txt ./
-RUN pip install --user --timeout 120 --retries 10 -r requirements.txt -c constraints.txt
+# On a slow connection a large download can break off; pip then starts again (up to five tries) and reuses the files it already has.
+# The download cache is deleted afterwards, so the image stays small.
+RUN ok=0; for try in 1 2 3 4 5; do \
+        env -u PIP_NO_CACHE_DIR pip install --user --timeout 120 --retries 10 -r requirements.txt -c constraints.txt && ok=1 && break; \
+        echo "pip stopped (try $try of 5); trying again"; sleep 10; \
+    done; rm -rf /home/user/.cache/pip; [ "$ok" = 1 ]
 
 COPY --chown=user . .
 # on the internet: listen on the Space's port, mark the login cookie for HTTPS, keep the companies' paperwork on. A server has no

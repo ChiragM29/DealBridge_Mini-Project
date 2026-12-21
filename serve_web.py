@@ -27,7 +27,8 @@ HERE = Path(__file__).resolve().parent
 REAL_SETTINGS = {
     "DEALBRIDGE_DEMO": "0",  # no one-click logins
     "DEALBRIDGE_DEMO_MODE": "0",
-    "LLM_FALLBACK": "ollama",  # only when Groq's daily limit is spent or Groq cannot be reached
+    "GROQ_MORE_MODELS": "openai/gpt-oss-20b,qwen/qwen3.8-27b",  # each Groq model has its own daily limit: the next one speaks
+    "LLM_FALLBACK": "ollama",  # only when every Groq model's daily limit is spent or Groq cannot be reached
     "LLM_TIMEOUT": "25",  # seconds to wait for Groq before the local model is asked instead
 }
 PRACTICE_SETTINGS = {
@@ -35,6 +36,7 @@ PRACTICE_SETTINGS = {
     "DEALBRIDGE_DEMO_MODE": "1",
     "LLM_REUSE": "1",
     "LLM_REUSE_FILE": "runs/demo_replies.jsonl",
+    "GROQ_MORE_MODELS": "openai/gpt-oss-20b,qwen/qwen3.8-27b",
     "LLM_FALLBACK": "ollama",
     "LLM_TIMEOUT": "25",
     "LLM_CLIENT_RETRIES": "0",
