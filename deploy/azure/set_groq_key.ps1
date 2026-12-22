@@ -15,7 +15,7 @@ $az = 'C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin\az.cmd'
 if (-not (Test-Path $az)) { $az = "az" }
 
 & $az containerapp show -n $App -g $ResourceGroup --query name -o tsv --only-show-errors 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Host "No app $App in ${ResourceGroup}. Sign in (az login --use-device-code) and run deploy_azure.ps1 first." -ForegroundColor Red; exit 1 }
+if ($LASTEXITCODE -ne 0) { Write-Host "No app $App in ${ResourceGroup}. Sign in (az login --tenant <Directory ID>) and run deploy_azure.ps1 first." -ForegroundColor Red; exit 1 }
 
 $secure = Read-Host "Paste the Groq API key (it is not shown)" -AsSecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)

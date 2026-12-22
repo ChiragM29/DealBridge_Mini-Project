@@ -65,7 +65,7 @@ Extras if time allows: **Contract check** (as `legal`, an example contract lists
 4. Send a purchase request from B with "I will" negotiate; on A, **Accept the request**; on B, **Confirm and start**. Answer on A, or let Meera answer. Then do the sign-offs and the steps to payment.
 5. Stop the website when done (Ctrl+C): anyone on the network can reach the login page while it runs.
 
-If B cannot open the page: B must be on the same Wi-Fi as A with mobile data off. On 31 October the college VVCE_Lab Wi-Fi let devices reach each other; a phone hotspot with the laptop connected to it always works. Or use the online copy, https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io: there the two devices can be anywhere with the internet. Open it a few minutes before (the first visit wakes it, in about a minute), log in with the online copy's own passwords (`runs/azure_logins.txt`), and finish the deal in one sitting, because a restart forgets deals made online.
+If B cannot open the page: B must be on the same Wi-Fi as A with mobile data off. On 31 October the college VVCE_Lab Wi-Fi let devices reach each other; a phone hotspot with the laptop connected to it always works. Or use the online copy, https://dealbridge.purpleground-6fa3112e.japaneast.azurecontainerapps.io: there the two devices can be anywhere with the internet. Open it a few minutes before (the first visit wakes it, in about a minute), log in with the online copy's own passwords (`runs/azure_logins.txt`), and finish the deal in one sitting, because a restart forgets deals made online.
 
 ## 4. If something breaks
 
@@ -110,7 +110,7 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 - **The classmate survey has no answers yet**, so how human the negotiation feels has not been measured.
 - **The 50 negotiations used a small local model** (Qwen 2.5, 7 billion parameters), because the free cloud limit was too small. With it, 58% of the human-like messages failed the gate and were replaced by the plain fallback message; the check was relaxed afterwards and the rate has not been measured again.
 - **Most data is simulated.** No real company data, no GST, MCA, banking or accounting connection, no WhatsApp.
-- **The online copy is small and forgets.** It runs on Azure for Students in East Asia (Hong Kong), the nearest region the student plan allows with Container Apps. It sleeps while nobody visits, so the first visit takes about a minute, and every restart starts again from clean data: deals made online are not kept. The Groq key is not on it yet, so there the agents write plain sentences (the numbers still come from code). The code is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project.
+- **The online copy is small and forgets.** It runs on Azure for Students in Japan East (Tokyo). It first ran in East Asia (Hong Kong), but Groq refuses requests from there, so we moved it on 23 December. It sleeps while nobody visits, so the first visit takes about a minute, and every restart starts again from clean data: deals made online are not kept. Its Groq key was added on 23 December, so the agents there write with the cloud models until the free daily limits run out (the numbers still come from code). The code is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project.
 - Asking several vendors saved little (0.06% to 0.43%), very poor pictures are still hard to read (8 of 15), and the contract rules find unlimited liability in real contracts poorly (26.0%).
 - The gate enforces rules, not good bargaining: an attack that persuades an agent to concede *inside* the rules is not stopped.
 
@@ -163,7 +163,7 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 28. *What would you do with real data?* Use a partner MSME's anonymised deals and payments, retrain the models and re-run the same experiments; the scripts are in `runs/`.
 29. *What are the next steps?* A database for the online copy that survives restarts, the survey and a fluent reader, a larger model for the negotiations, GST and MCA data where permitted, accounting software and WhatsApp.
 30. *What did you learn?* A rule checker in plain code gives the guarantee a language model cannot, and honest reporting, including weak results and first looks, is part of the result.
-31. *Where does the website run?* On Azure Container Apps under Azure for Students, in East Asia (Hong Kong), with 1 vCPU and 2 GB. It sleeps while nobody visits and wakes in about a minute; its costs come from the student credit of 100 US dollars. Docker's own upload was too slow on our Wi-Fi, so a small script of ours sends the image from Windows in pieces.
+31. *Where does the website run?* On Azure Container Apps under Azure for Students, in Japan East (Tokyo), with 1 vCPU and 2 GB. It first ran in East Asia (Hong Kong), but Groq refuses requests from there, so on 23 December we moved it. It sleeps while nobody visits and wakes in about a minute; its costs come from the student credit of 100 US dollars. Docker's own upload was too slow on our Wi-Fi, so a small script of ours sends the image from Windows in pieces.
 
 ## 8. Rehearsal checklist
 
@@ -176,5 +176,5 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 - [ ] Each of the three of you can answer five questions from section 7 without looking.
 - [x] The guide's designation, Head of the Department, confirmed (19 December).
 - [ ] Confirm the academic year with the department.
-- [x] Azure: the website is online since 21 December (https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io). The online copy has its own random passwords (runs/azure_logins.txt): send each tester only their own company's login, privately.
-- [ ] Groq key for the online copy: make a new key at console.groq.com and run `deploy/azure/set_groq_key.ps1` (it asks for the key without showing it).
+- [x] Azure: the website is online since 21 December (https://dealbridge.purpleground-6fa3112e.japaneast.azurecontainerapps.io). The online copy has its own random passwords (runs/azure_logins.txt): send each tester only their own company's login, privately.
+- [x] Groq key for the online copy: added on 23 December as a hidden secret (`deploy/azure/set_groq_key.ps1`), after the move to Japan East.

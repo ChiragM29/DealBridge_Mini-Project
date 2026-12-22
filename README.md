@@ -17,7 +17,7 @@ python serve_web.py --demo   # practice mode for rehearsing: one-click logins, A
 - **A phone on the same Wi-Fi:** `$env:HOST = "0.0.0.0"; python serve_web.py`, then open `http://<laptop IP>:8000` on the phone.
 - **Before a review:** `python clear_test_deals.py` empties the Deals board (the 500 past deals, people and passwords stay).
 - **Checks:** `pytest -q` (1,165 tests on 19 December 2026); the browser checks are in `runs/` (see the last section).
-- **On the internet:** https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io (Azure for Students, since 21 December 2026). The first visit after a quiet spell takes about a minute, and deals made online are not kept after a restart. How it was put there: `deploy/azure/README.md`.
+- **On the internet:** https://dealbridge.purpleground-6fa3112e.japaneast.azurecontainerapps.io (Azure for Students, online since 21 December 2026, in Japan East since 23 December). The first visit after a quiet spell takes about a minute, and deals made online are not kept after a restart. How it was put there: `deploy/azure/README.md`.
 - **Documents:** the final report is in `docs/report/` (Word and PDF). On the team's laptop the report, slides and viva guide are in `DealBridge FINAL DOCUMENTS`, beside this folder. `FEATURES.md` is the list every number in them is checked against.
 
 The sections below follow the project step by step, as it was built.
@@ -543,6 +543,6 @@ The real database for the review (19 December): 22 logins, 500 past deals, and n
 
 The project is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project. The keys (`.env`), the passwords (`demo_users.txt`), the database and `runs/` are never uploaded.
 
-The website is on the internet since 21 December 2026 (https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io), on Azure for Students in East Asia: 21 of 21 checks through the real pages passed (`runs/deploy_20261221/check_online.py`). It has its own random passwords (`runs/azure_logins.txt` on the team's laptop). The Groq key is not on the online copy yet, so there the agents write plain sentences; `deploy/azure/set_groq_key.ps1` adds it as a hidden secret.
+The website is on the internet since 21 December 2026, on Azure for Students, now at https://dealbridge.purpleground-6fa3112e.japaneast.azurecontainerapps.io in Japan East. It first ran in East Asia (Hong Kong), but Groq refuses requests from there (HTTP 403, permission denied), so on 23 December it moved to Japan East (Tokyo). There 21 of 21 checks through the real pages passed (`runs/deploy_20261221/check_online.py`; 21 of 21 in East Asia on 21 December). It has its own random passwords (`runs/azure_logins.txt` on the team's laptop). The Groq key was added on 23 December as a hidden secret (`deploy/azure/set_groq_key.ps1`), so the online agents write with the three cloud models.
 
 Still to be done by people: fluent readers for the A6 sheet and answers to the classmate survey.

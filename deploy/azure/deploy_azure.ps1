@@ -7,8 +7,8 @@ Put the DealBridge website on Azure Container Apps (Azure for Students), or brin
     add -DirectUpload on a slow connection: Windows sends the image itself, in resumable pieces (push_image.py)
     add -SkipBuild to send the image already built on this laptop (dealbridge-azure:latest)
 
-Before the first run: the subscription's owner signs in once with   az login --use-device-code   (a code to type on their phone),
-and Docker Desktop is running. Running the script again later uploads a new image and switches the website to it.
+Before the first run: the subscription's owner signs in once with   az login --tenant <Directory ID>   (a Windows sign-in window;
+the phone-code sign-in, --use-device-code, was refused by the directory's security defaults on 22 Dec 2026), and Docker Desktop is running. Running the script again later uploads a new image and switches the website to it.
 The Groq key is given separately with set_groq_key.ps1 (it is typed there, never written in a file).
 
 What it makes, in one resource group: a container registry (Standard: free for 12 months on Azure for Students), a Container Apps
@@ -20,7 +20,7 @@ param(
     [string]$Location = "centralindia",
     [string]$ResourceGroup = "dealbridge-rg",
     [string]$App = "dealbridge",
-    [string]$Environment = "dealbridge-env",
+    [string]$Environment = "dealbridge-env",  # Azure for Students allows only one environment per subscription
     [string]$Registry = "",  # empty: "dealbridge" and the first 8 characters of the subscription id (registry names are worldwide)
     [switch]$BuildOnly,
     [switch]$SkipBuild,
@@ -49,7 +49,7 @@ if (-not $BuildOnly) {
     Write-Step "Checking the Azure sign-in"
     $account = & $az account show -o json --only-show-errors 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $account) {
-        Stop-Here "Nobody is signed in to Azure on this laptop. The subscription's owner runs:  az login --use-device-code  then this script again."
+        Stop-Here "Nobody is signed in to Azure on this laptop. The subscription's owner runs:  az login --tenant <Directory ID>  then this script again."
     }
     $account = ($account -join "`n") | ConvertFrom-Json
     Write-Host "Subscription: $($account.name) ($($account.state))"
@@ -66,7 +66,9 @@ if (-not $BuildOnly) {
     if ($allowed.Count -gt 0) {
         Write-Host "Regions this subscription may use: $($allowed -join ', ')"
         if ($allowed -notcontains $Location) {
-            $pick = @("centralindia", "southindia", "westindia", "southeastasia", "eastasia") | Where-Object { $allowed -contains $_ } | Select-Object -First 1
+            # not eastasia: Groq refuses requests from Hong Kong (HTTP 403, PermissionDeniedError; found on 22 Dec 2026), so the
+            # agents there could only write plain sentences. India South Central has no Container Apps.
+            $pick = @("centralindia", "southindia", "westindia", "southeastasia", "japaneast", "koreacentral") | Where-Object { $allowed -contains $_ } | Select-Object -First 1
             if (-not $pick) { $pick = $allowed[0] }
             Write-Host "$Location is not allowed here, so $pick is used instead."
             $Location = $pick
@@ -109,8 +111,11 @@ foreach ($ns in @("Microsoft.ContainerRegistry", "Microsoft.App", "Microsoft.Ope
 }
 
 Write-Step "Resource group $ResourceGroup"
-& $az group create -n $ResourceGroup -l $Location -o none --only-show-errors
-Test-Ok "making the resource group"
+# an existing group is kept wherever it is (a group is only a folder; making it again in another region fails)
+if ("$(& $az group exists -n $ResourceGroup --only-show-errors)".Trim() -ne "true") {
+    & $az group create -n $ResourceGroup -l $Location -o none --only-show-errors
+    Test-Ok "making the resource group"
+}
 
 Write-Step "Container registry $Registry"
 $server = & $az acr show -n $Registry -g $ResourceGroup --query loginServer -o tsv --only-show-errors 2>$null

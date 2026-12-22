@@ -3,30 +3,33 @@
 The website runs on Azure Container Apps from the same server image as on a laptop (`deploy/huggingface/Dockerfile`).
 Azure for Students needs no card and gives 100 US dollars of credit for 12 months; this set-up is planned to cost nothing.
 
-**State on 21 December 2026:** the website is live on Azure Container Apps in East Asia, from image
-`dealbridge-azure:20261221-2223` (the final code), uploaded with `-SkipBuild -DirectUpload`. The address is printed at
-the end of the script. Checked from the laptop through the real pages (`runs/deploy_20261221/check_online.py`): 21 of 21
-passed. The site woke in 66 seconds. Two companies in separate browsers went through request, accept, confirm and a
-deal, accepted in 5 rounds in 24 seconds with no AI key. Quotations were read (OCR) and a contract was checked. The PDF
-and the models answered. The private files are not served, plain http moves to https, and the login page fits a phone.
-The Groq key is not set yet.
+**State on 23 December 2026:** the website is live on Azure Container Apps in Japan East, at
+https://dealbridge.purpleground-6fa3112e.japaneast.azurecontainerapps.io, from image `dealbridge-azure:20261221-2223`
+(the final code), with the Groq key as a hidden secret. Checked from the laptop through the real pages
+(`runs/deploy_20261221/check_online.py`): 21 of 21 passed. Two companies in separate browsers went through request,
+accept, confirm and a deal, accepted in 5 rounds in 101 seconds; the eight offer messages were written by the Groq
+models (15 calls to gpt-oss-120b, none in plain sentences). Quotations were read (OCR), a contract was checked, the PDF
+and the models answered, the private files are not served, plain http moves to https, and the login page fits a phone.
+
+It first ran in East Asia (21 December: 21 of 21, with no key). When the key was added on 22 December, every model call
+from there was refused (Groq does not serve Hong Kong), so on 23 December the app and its environment were made again
+in Japan East from the same image (`runs/deploy_20261223/move_to_japan.ps1` and `move_to_japan_2.ps1`).
 
 ## Once, before the first upload
 
 1. The account owner activates Azure for Students with their college email (azure.microsoft.com/free/students).
-2. On this laptop, the owner signs in. A code appears; they type it at microsoft.com/devicelogin on their phone:
+2. On this laptop, the owner signs in. The subscription sits in a second directory of the owner's account: in the Azure
+   portal, open Settings, Directories + subscriptions, find the directory that lists "Azure for Students", and sign in
+   to it by its Directory ID. A Windows sign-in window opens (untick "Allow my organization to manage my device"):
 
    ```powershell
-   az login --use-device-code
+   az login --tenant <Directory ID>
    ```
 
-   If az then says "No subscriptions found", the student offer is not active on that sign-in yet, or it sits in another
-   directory of the same account: in the Azure portal, open Settings, Directories + subscriptions, find the directory
-   that lists "Azure for Students", and sign in to it by its Directory ID:
-
-   ```powershell
-   az login --use-device-code --tenant <Directory ID>
-   ```
+   The phone-code sign-in (`az login --use-device-code`) worked on 21 December 2026, but on 22 December the directory's
+   security defaults refused it ("AADSTS530035: Access has been blocked by security defaults", then "You don't have
+   access to this"); the sign-in window above worked. If az says "No subscriptions found", the student offer is not
+   active on that sign-in yet, or the wrong directory was named.
 3. Start Docker Desktop and wait until it says it is running.
 
 ## Upload and start
@@ -37,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File deploy\azure\deploy_azure.ps1
 
 The script:
 
-- checks the sign-in and picks a region the subscription allows (Central India when it can);
+- checks the sign-in and picks a region the subscription allows (Central India when it can, else Japan East);
 - builds the image (about 10 minutes the first time) and copies this image's logins to `runs\azure_logins.txt`;
 - makes the resource group `dealbridge-rg`, a container registry (Standard tier, free for 12 months on Azure for Students),
   a Container Apps environment with no paid log storage, and the app;
@@ -47,7 +50,14 @@ Running it again later uploads a new image and moves the website to it. `-CheckO
 makes nothing. `-BuildOnly` builds the image on the laptop and stops. `-SkipBuild` sends the image already built.
 
 - **Region.** Azure for Students allows only a few regions (on 21 December 2026: Korea Central, India South Central,
-  Austria East, East Asia, Japan East). India South Central has no Container Apps, so the script picks East Asia.
+  Austria East, East Asia, Japan East). India South Central has no Container Apps. The site first ran in East Asia (Hong
+  Kong), but Groq refuses requests from there: every model call failed with HTTP 403 (PermissionDeniedError), while the
+  same key worked from India. So on 23 December the app was made again in Japan East (Tokyo), and the script no longer
+  picks East Asia. The registry stayed in East Asia; the app pulls the image from there.
+- **Only one environment.** Azure for Students allows one Container Apps environment per subscription
+  (MaxNumberOfGlobalEnvironmentsInSubExceeded). To move regions, delete the app and the environment first, then wait until
+  `az containerapp env list` is empty: on 23 December the old environment took over half an hour to go
+  ("ScheduledForDelete"), longer than az waits.
 - **Slow connection: add `-DirectUpload`.** Docker's own upload goes through Docker's virtual machine; on the team's
   Wi-Fi it managed 0.09 MB/s and timed out. With `-DirectUpload` the image is exported (about 600 MB, compressed) and
   `push_image.py` sends it from Windows in 8 MB pieces, each on a new connection with a time limit, at about 0.5 MB/s.
@@ -66,7 +76,10 @@ The owner types the key here; it is not shown, and it is kept by Azure as a secr
 powershell -ExecutionPolicy Bypass -File deploy\azure\set_groq_key.ps1
 ```
 
-Without a key, the AIs still negotiate inside the rules, in plain sentences.
+Without a key, the AIs still negotiate inside the rules, in plain sentences. The key was added on 23 December. If the
+site ever writes only plain sentences although a key is set, check the contract page with the model switched on: its
+note names the error (PermissionDeniedError: the region is refused; AuthenticationError: the key is wrong or deleted).
+A new or changed key: run the same script again.
 
 ## What to tell the testers
 
