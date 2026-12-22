@@ -1,6 +1,6 @@
 # DealBridge: demonstration and viva guide
 
-For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written for the final review (Review-3) on 14 December 2026 and brought up to date on 19 December 2026: ten companies with their own logins, the request handshake, three Groq models in turn, the project on GitHub and the Azure scripts.
+For: Chirag M (4VV24CI192), Ullasa (4VV25CI418), Supreeth Kumar (4VV24CI159). Guide: Dr. Aditya C R. Written for the final review (Review-3) on 14 December 2026 and brought up to date on 19 December 2026 (ten companies with their own logins, the request handshake, three Groq models in turn, the project on GitHub) and on 22 December 2026, after the website went online on Azure.
 Every number below comes from `FEATURES.md`, the final report or a saved result in `runs/`. Where something was **not** checked, this guide says so; say the same thing out loud.
 
 ## 1. Before the demonstration
@@ -65,7 +65,7 @@ Extras if time allows: **Contract check** (as `legal`, an example contract lists
 4. Send a purchase request from B with "I will" negotiate; on A, **Accept the request**; on B, **Confirm and start**. Answer on A, or let Meera answer. Then do the sign-offs and the steps to payment.
 5. Stop the website when done (Ctrl+C): anyone on the network can reach the login page while it runs.
 
-If B cannot open the page: B must be on the same Wi-Fi as A with mobile data off. On 31 October the college VVCE_Lab Wi-Fi let devices reach each other; a phone hotspot with the laptop connected to it always works. Once the website is on Azure (`deploy/azure/README.md`), the two devices can be anywhere with the internet.
+If B cannot open the page: B must be on the same Wi-Fi as A with mobile data off. On 31 October the college VVCE_Lab Wi-Fi let devices reach each other; a phone hotspot with the laptop connected to it always works. Or use the online copy, https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io: there the two devices can be anywhere with the internet. Open it a few minutes before (the first visit wakes it, in about a minute), log in with the online copy's own passwords (`runs/azure_logins.txt`), and finish the deal in one sitting, because a restart forgets deals made online.
 
 ## 4. If something breaks
 
@@ -88,6 +88,7 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 |---|---|
 | Automated tests | 1,165 pass (19 December) |
 | Browser checks on copies of the database | End-to-end with twelve roles and the live model 18 of 18; ten companies and the request handshake 27 of 27; administration 55 of 55; login 9 of 9; open tabs 15 of 15; Quotations page 31 of 31; phone layout 176 page views at 390 and 360 pixels, no problem |
+| The website on the internet (Azure for Students, 21 December) | 21 of 21 through the real pages: woke in 66 seconds; two companies in two browsers through request, acceptance, confirmation and a deal in 5 rounds, 24 seconds, with no AI key; OCR, contract check, PDF, models; private files not served; http moved to https; login page fits a phone |
 | The server image for the cloud, on this laptop (built again with the final code on 19 December) | 15 of 15: logins, private files not served, OCR, contract check, a deal with no AI key in 16 seconds, PDFs; memory peak 1,415 MB with cached files counted, under the 2 GB planned |
 | Rule violations in 50 simulated negotiations | **0** with the gate; 148 (in 32 deals) for the same model without it |
 | Deals closed, of the 30 that could close | 29 with the human-like strategy; 21 for the first system; 29 for fixed rules |
@@ -109,7 +110,7 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 - **The classmate survey has no answers yet**, so how human the negotiation feels has not been measured.
 - **The 50 negotiations used a small local model** (Qwen 2.5, 7 billion parameters), because the free cloud limit was too small. With it, 58% of the human-like messages failed the gate and were replaced by the plain fallback message; the check was relaxed afterwards and the rate has not been measured again.
 - **Most data is simulated.** No real company data, no GST, MCA, banking or accounting connection, no WhatsApp.
-- **The website is not on the internet yet.** Hugging Face now asks for a paid plan, so the plan is Azure for Students. The server image is built and checked on the laptop (15 of 15) and the upload is one script (`deploy/azure/`), but the subscription owner's sign-in is still to be done. The code is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project.
+- **The online copy is small and forgets.** It runs on Azure for Students in East Asia (Hong Kong), the nearest region the student plan allows with Container Apps. It sleeps while nobody visits, so the first visit takes about a minute, and every restart starts again from clean data: deals made online are not kept. The Groq key is not on it yet, so there the agents write plain sentences (the numbers still come from code). The code is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project.
 - Asking several vendors saved little (0.06% to 0.43%), very poor pictures are still hard to read (8 of 15), and the contract rules find unlimited liability in real contracts poorly (26.0%).
 - The gate enforces rules, not good bargaining: an attack that persuades an agent to concede *inside* the rules is not stopped.
 
@@ -160,8 +161,9 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 **Limits and the future**
 
 28. *What would you do with real data?* Use a partner MSME's anonymised deals and payments, retrain the models and re-run the same experiments; the scripts are in `runs/`.
-29. *What are the next steps?* Put the website online (the Azure sign-in), the survey and a fluent reader, a larger model for the negotiations, GST and MCA data where permitted, accounting software and WhatsApp.
+29. *What are the next steps?* A database for the online copy that survives restarts, the survey and a fluent reader, a larger model for the negotiations, GST and MCA data where permitted, accounting software and WhatsApp.
 30. *What did you learn?* A rule checker in plain code gives the guarantee a language model cannot, and honest reporting, including weak results and first looks, is part of the result.
+31. *Where does the website run?* On Azure Container Apps under Azure for Students, in East Asia (Hong Kong), with 1 vCPU and 2 GB. It sleeps while nobody visits and wakes in about a minute; its costs come from the student credit of 100 US dollars. Docker's own upload was too slow on our Wi-Fi, so a small script of ours sends the image from Windows in pieces.
 
 ## 8. Rehearsal checklist
 
@@ -174,4 +176,5 @@ Most data is **simulated or made up**; the real data is the German Credit benchm
 - [ ] Each of the three of you can answer five questions from section 7 without looking.
 - [x] The guide's designation, Head of the Department, confirmed (19 December).
 - [ ] Confirm the academic year with the department.
-- [ ] Azure: the subscription owner signs in (`az login --use-device-code`), then `deploy/azure/deploy_azure.ps1` and `set_groq_key.ps1`. The online copy makes its own random passwords (runs/azure_logins.txt): send each tester only their own company's login, privately.
+- [x] Azure: the website is online since 21 December (https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io). The online copy has its own random passwords (runs/azure_logins.txt): send each tester only their own company's login, privately.
+- [ ] Groq key for the online copy: make a new key at console.groq.com and run `deploy/azure/set_groq_key.ps1` (it asks for the key without showing it).

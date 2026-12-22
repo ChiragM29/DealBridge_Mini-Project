@@ -17,7 +17,7 @@ python serve_web.py --demo   # practice mode for rehearsing: one-click logins, A
 - **A phone on the same Wi-Fi:** `$env:HOST = "0.0.0.0"; python serve_web.py`, then open `http://<laptop IP>:8000` on the phone.
 - **Before a review:** `python clear_test_deals.py` empties the Deals board (the 500 past deals, people and passwords stay).
 - **Checks:** `pytest -q` (1,165 tests on 19 December 2026); the browser checks are in `runs/` (see the last section).
-- **On the internet:** `deploy/azure/README.md` (Azure for Students: one script builds, uploads and starts the website).
+- **On the internet:** https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io (Azure for Students, since 21 December 2026). The first visit after a quiet spell takes about a minute, and deals made online are not kept after a restart. How it was put there: `deploy/azure/README.md`.
 - **Documents:** the final report is in `docs/report/` (Word and PDF). On the team's laptop the report, slides and viva guide are in `DealBridge FINAL DOCUMENTS`, beside this folder. `FEATURES.md` is the list every number in them is checked against.
 
 The sections below follow the project step by step, as it was built.
@@ -328,8 +328,8 @@ Try it without Telegram: log in as `sales`, open **Morning digest**, open **Demo
 3. `python bot.py` and leave it running (stop with Ctrl+C). Start the web app as usual in another window.
 4. In the web app open **Morning digest**, press **Get this on your phone**, and send the bot `/link` and the code. Then try `/digest` or `/check 50 laptops, 12% off, 60 days, Shree Traders`.
 
-Telegram sees what the bot sends (customer names and amounts); passwords are never sent. The bot has not been run against the real Telegram service by the project's author: its code is tested
-with fake Telegram objects. The measured results are in `FEATURES.md` under "Reminders, morning digest and the Telegram bot (Step 11)".
+Telegram sees what the bot sends (customer names and amounts); passwords are never sent. Its code is tested with fake Telegram objects, and on 28 October it also ran on a real phone
+(`@DealBridge_VVCE_bot`). The measured results are in `FEATURES.md` under "Reminders, morning digest and the Telegram bot (Step 11)".
 
 
 ## Step 12: customer card, PDFs, fairness meter, Hindi and Kannada (A3, A4, A5, A6)
@@ -528,7 +528,7 @@ Browser checks (they copy the database and use their own ports, never the live s
 
 `runs/recheck_20261219/run_all.py` runs the first five in a row. To rebuild the website after a change in `web/src`, run `python build_web.py` (it calls Vite directly, because `npm run build` fails on the `&` in this folder's path).
 
-## Ten companies, the request handshake, GitHub and the cloud (14 to 19 December 2026)
+## Ten companies, the request handshake, GitHub and the cloud (14 to 21 December 2026)
 
 | File | What it does |
 |---|---|
@@ -536,11 +536,13 @@ Browser checks (they copy the database and use their own ports, never the live s
 | `company.py`, `db.py` | The four other selling companies' details for their documents (the `sellers` table); Sahyadri Systems stays the main seller |
 | `session.py`, `api.py` | The request handshake (`DEALBRIDGE_HANDSHAKE=1`, set by `serve_web.py`): the seller accepts each purchase request and the buyer confirms it before the AIs talk; either side may decline |
 | `llm.py`, `serve_web.py` | Three Groq models in turn on the website (`GROQ_MORE_MODELS`), because each has its own 100 requests a day; then the local model on the laptop, or plain sentences on a server. Gemini's default is now `gemini-3.5-flash-lite` (Google shut `gemini-2.0-flash` down on 1 June 2026) |
-| `deploy/azure/` | The website on Azure for Students: `deploy_azure.ps1` builds the image, uploads it and starts the app; `set_groq_key.ps1` takes the Groq key as a hidden secret. Read `deploy/azure/README.md` first |
+| `deploy/azure/` | The website on Azure for Students: `deploy_azure.ps1` builds the image, uploads it and starts the app; `set_groq_key.ps1` takes the Groq key as a hidden secret; on a slow connection `-DirectUpload` sends the image from Windows (`push_image.py`). Live since 21 December; read `deploy/azure/README.md` first |
 | `make_a6_sheet.py` | The sheet a fluent reader ticks to check the Hindi and Kannada explanations (A6), written to `docs/a6_reader_check/` |
 
 The real database for the review (19 December): 22 logins, 500 past deals, and no test deal, message or requisition. The copy from just before the clean-up is `runs/backup_20261219_before_clear/dealbridge.db`.
 
 The project is public on GitHub: https://github.com/ChiragM29/DealBridge_Mini-Project. The keys (`.env`), the passwords (`demo_users.txt`), the database and `runs/` are never uploaded.
 
-Still to be done by people: fluent readers for the A6 sheet, answers to the classmate survey, and the Azure sign-in by the subscription's owner.
+The website is on the internet since 21 December 2026 (https://dealbridge.livelymushroom-b280d582.eastasia.azurecontainerapps.io), on Azure for Students in East Asia: 21 of 21 checks through the real pages passed (`runs/deploy_20261221/check_online.py`). It has its own random passwords (`runs/azure_logins.txt` on the team's laptop). The Groq key is not on the online copy yet, so there the agents write plain sentences; `deploy/azure/set_groq_key.ps1` adds it as a hidden secret.
+
+Still to be done by people: fluent readers for the A6 sheet and answers to the classmate survey.
